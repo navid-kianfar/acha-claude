@@ -1,0 +1,92 @@
+<idea-plugin>
+    <id>com.achaclaude</id>
+    <name>AchaClaude</name>
+    <vendor email="support@achaclaude.com" url="https://achaclaude.com">AchaClaude</vendor>
+
+    <description><![CDATA[
+        AI-powered coding assistant for JetBrains IDEs powered by Claude.
+
+        Features:
+        • Natural language coding assistance
+        • Intelligent code suggestions with inline diffs
+        • Plan review and editing before execution
+        • @-mention files and symbols
+        • Extended thinking mode
+        • Multiple conversation tabs
+        • Full conversation history
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends optional="true" config-file="git-features.xml">Git4Idea</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <!-- Tool Window -->
+        <toolWindow id="AchaClaude"
+                    anchor="right"
+                    icon="/icons/claude.svg"
+                    factoryClass="com.achaclaude.ui.toolwindow.ClaudeToolWindowFactory"/>
+
+        <!-- Settings -->
+        <applicationConfigurable
+                parentId="tools"
+                instance="com.achaclaude.settings.AchaClaudeSettingsConfigurable"
+                id="com.achaclaude.settings"
+                displayName="AchaClaude"/>
+
+        <!-- Application Services -->
+        <applicationService
+                serviceImplementation="com.achaclaude.services.AchaClaudeSettings"/>
+
+        <!-- Project Services -->
+        <projectService
+                serviceImplementation="com.achaclaude.services.ConversationService"/>
+        <projectService
+                serviceImplementation="com.achaclaude.services.FileContextService"/>
+        <projectService
+                serviceImplementation="com.achaclaude.services.ClaudeApiService"/>
+
+        <!-- Notifications -->
+        <notificationGroup id="AchaClaude"
+                          displayType="BALLOON"
+                          isLogByDefault="true"/>
+
+        <!-- Startup -->
+        <postStartupActivity
+                implementation="com.achaclaude.plugin.AchaClaudeStartupActivity"/>
+    </extensions>
+
+    <actions>
+        <group id="AchaClaude.Menu" text="AchaClaude" popup="true">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </group>
+
+        <action id="AchaClaude.Open"
+                class="com.achaclaude.actions.OpenClaudeAction"
+                text="Open AchaClaude"
+                description="Open AchaClaude panel"
+                icon="/icons/claude.svg">
+            <keyboard-shortcut keymap="$default" first-keystroke="ctrl ESCAPE"/>
+            <keyboard-shortcut keymap="Mac OS X" first-keystroke="meta ESCAPE"/>
+            <add-to-group group-id="AchaClaude.Menu"/>
+        </action>
+
+        <action id="AchaClaude.SendSelection"
+                class="com.achaclaude.actions.SendSelectionAction"
+                text="Ask AchaClaude About This"
+                description="Send selected code to AchaClaude">
+            <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt K"/>
+            <keyboard-shortcut keymap="Mac OS X" first-keystroke="meta alt K"/>
+            <add-to-group group-id="EditorPopupMenu" anchor="before" relative-to-action="EditorPopupMenu1"/>
+            <add-to-group group-id="AchaClaude.Menu"/>
+        </action>
+
+        <action id="AchaClaude.NewChat"
+                class="com.achaclaude.actions.NewConversationAction"
+                text="New Conversation"
+                description="Start a new conversation">
+            <keyboard-shortcut keymap="$default" first-keystroke="ctrl shift L"/>
+            <keyboard-shortcut keymap="Mac OS X" first-keystroke="meta shift L"/>
+            <add-to-group group-id="AchaClaude.Menu"/>
+        </action>
+    </actions>
+</idea-plugin>
