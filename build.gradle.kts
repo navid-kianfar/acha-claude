@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.achaclaude"
-version = "1.9.5"
+version = "1.9.6"
 
 repositories {
     mavenCentral()
@@ -76,6 +76,13 @@ tasks {
         """.trimIndent())
 
         changeNotes.set("""
+            <b>Version 1.9.6</b><br>
+            <ul>
+                <li>Fixed: Streaming now works properly with --include-partial-messages flag</li>
+                <li>Fixed: Response chunks now appear in real-time as they arrive from Claude</li>
+                <li>Improved: Waiting indicator with animated cycling text ("Analyzing your request", "Thinking about this", etc.)</li>
+                <li>Improved: UI updates use invokeAndWait for immediate rendering during streaming</li>
+            </ul>
             <b>Version 1.9.5</b><br>
             <ul>
                 <li>Fixed: Voice recording now checks microphone permission before starting on macOS</li>

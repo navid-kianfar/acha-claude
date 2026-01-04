@@ -40,14 +40,18 @@ class MessageListPanel(
     private var streamingBubble: MessageBubble? = null
     private var currentActivityLabel: JLabel? = null
 
-    // Activity phrases to cycle through while waiting
+    // Activity phrases to cycle through while waiting (like Claude's original behavior)
     private val activityPhrases = listOf(
-        "Analyzing request",
-        "Reading context",
-        "Processing code",
+        "Analyzing your request",
+        "Reading file context",
+        "Processing the code",
+        "Thinking about this",
         "Formulating response",
         "Generating solution",
-        "Reviewing changes"
+        "Reviewing the approach",
+        "Considering options",
+        "Working on it",
+        "Almost there"
     )
     private var activityIndex = 0
     private var activityTimer: Timer? = null
@@ -226,9 +230,9 @@ class MessageListPanel(
             }
             add(wrapper, BorderLayout.CENTER)
 
-            // Start activity cycling timer
+            // Start activity cycling timer - cycle every 1.5 seconds for engaging feel
             activityIndex = 0
-            activityTimer = Timer(2500) {
+            activityTimer = Timer(1500) {
                 activityIndex = (activityIndex + 1) % activityPhrases.size
                 currentActivityLabel?.text = activityPhrases[activityIndex]
             }

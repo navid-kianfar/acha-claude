@@ -626,8 +626,14 @@ class ClaudeMainPanel(
                             messages = conversation.messages,
                             systemPrompt = systemPrompt
                         ) { text ->
-                            ApplicationManager.getApplication().invokeLater {
+                            // Use invokeAndWait for immediate UI update during streaming
+                            // This ensures each chunk is rendered before the next one arrives
+                            if (SwingUtilities.isEventDispatchThread()) {
                                 messageListPanel.appendToLastMessage(text)
+                            } else {
+                                SwingUtilities.invokeAndWait {
+                                    messageListPanel.appendToLastMessage(text)
+                                }
                             }
                         }
                     }

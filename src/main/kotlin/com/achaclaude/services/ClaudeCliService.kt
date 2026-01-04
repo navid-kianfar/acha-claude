@@ -236,6 +236,7 @@ class ClaudeCliService(private val project: Project) {
                 "-p",  // Non-interactive, print response and exit (short flag)
                 "--verbose",  // Required for stream-json with -p
                 "--output-format", "stream-json",  // Enable streaming JSON output for real-time updates
+                "--include-partial-messages",  // CRITICAL: Include streaming deltas as they arrive
                 "--permission-mode", "bypassPermissions",  // Skip permission prompts for IDE integration
                 fullPrompt
             )
@@ -301,24 +302,45 @@ class ClaudeCliService(private val project: Project) {
                         val type = jsonObj["type"]?.jsonPrimitive?.content
 
                         when (type) {
-                            "assistant" -> {
-                                // Message content - extract text from content array
-                                val message = jsonObj["message"]?.jsonObject
-                                val content = message?.get("content")?.jsonArray
-                                content?.forEach { contentItem ->
-                                    val itemObj = contentItem.jsonObject
-                                    val itemType = itemObj["type"]?.jsonPrimitive?.content
-                                    if (itemType == "text") {
-                                        val text = itemObj["text"]?.jsonPrimitive?.content ?: ""
+                            "stream_event" -> {
+                                // Real-time streaming events from --include-partial-messages
+                                val event = jsonObj["event"]?.jsonObject
+                                val eventType = event?.get("type")?.jsonPrimitive?.content
+
+                                if (eventType == "content_block_delta") {
+                                    val delta = event["delta"]?.jsonObject
+                                    val deltaType = delta?.get("type")?.jsonPrimitive?.content
+                                    if (deltaType == "text_delta") {
+                                        val text = delta["text"]?.jsonPrimitive?.content ?: ""
                                         if (text.isNotEmpty()) {
                                             responseBuilder.append(text)
                                             onStream(text)
                                         }
                                     }
                                 }
+                                // Ignore other stream events (message_start, content_block_start, etc.)
+                            }
+                            "assistant" -> {
+                                // Full message - only use if we haven't already streamed content
+                                // This comes AFTER streaming is complete, so skip if we have content
+                                if (responseBuilder.isEmpty()) {
+                                    val message = jsonObj["message"]?.jsonObject
+                                    val content = message?.get("content")?.jsonArray
+                                    content?.forEach { contentItem ->
+                                        val itemObj = contentItem.jsonObject
+                                        val itemType = itemObj["type"]?.jsonPrimitive?.content
+                                        if (itemType == "text") {
+                                            val text = itemObj["text"]?.jsonPrimitive?.content ?: ""
+                                            if (text.isNotEmpty()) {
+                                                responseBuilder.append(text)
+                                                onStream(text)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             "content_block_delta" -> {
-                                // Streaming delta - extract text
+                                // Legacy streaming delta format (direct, not wrapped in stream_event)
                                 val delta = jsonObj["delta"]?.jsonObject
                                 val deltaType = delta?.get("type")?.jsonPrimitive?.content
                                 if (deltaType == "text_delta") {
@@ -330,7 +352,7 @@ class ClaudeCliService(private val project: Project) {
                                 }
                             }
                             "result" -> {
-                                // Final result - may contain the full response
+                                // Final result - only use if streaming didn't provide content
                                 val result = jsonObj["result"]?.jsonPrimitive?.content
                                 if (result != null && responseBuilder.isEmpty()) {
                                     responseBuilder.append(result)
@@ -340,7 +362,7 @@ class ClaudeCliService(private val project: Project) {
                             else -> {
                                 // For other types, check if there's direct text content
                                 val text = jsonObj["text"]?.jsonPrimitive?.content
-                                if (text != null && text.isNotEmpty()) {
+                                if (text != null && text.isNotEmpty() && responseBuilder.isEmpty()) {
                                     responseBuilder.append(text)
                                     onStream(text)
                                 }
