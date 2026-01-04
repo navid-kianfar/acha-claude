@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.achaclaude"
-version = "1.7.3"
+version = "1.7.4"
 
 repositories {
     mavenCentral()
@@ -76,13 +76,17 @@ tasks {
         """.trimIndent())
 
         changeNotes.set("""
+            <b>Version 1.7.4</b><br>
+            <ul>
+                <li>Professional Layout: Moved header actions to the native ToolWindow toolbar to fix redundant tab titles</li>
+                <li>Custom Iconography: Integrated a new minimalist Microphone SVG with theme-aware coloring (Purple/Gray)</li>
+                <li>Consistent Naming: Tab titles and history entries strictly follow the 50-character prompt rule</li>
+                <li>UI Density: Further refined the history dialog and input panel for a sleek, Antigravity experience</li>
+            </ul>
             <b>Version 1.7.3</b><br>
             <ul>
                 <li>Model Switcher: Replaced dropdown with a stylish button that matches the input area theme</li>
-                <li>Close Chat: Added a dedicated "Close Tab" button to the header and improved deletion logic</li>
-                <li>Refined History: Fixed chat titles in history to use the 50-character limit and improved styling with hover effects</li>
-                <li>Mic Logic: Improved theme-aware coloring (Purple/Gray) and maximized icon size for voice prompts</li>
-                <li>Bug Fixes: Fixed compilation errors and refined AppleScript for better macOS dictation support</li>
+                <li>Close Chat: Added deletion support and improved history titles</li>
             </ul>
             <b>Version 1.7.2</b><br>
             <ul>

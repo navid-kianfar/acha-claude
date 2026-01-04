@@ -15,6 +15,30 @@ class ClaudeToolWindowFactory : ToolWindowFactory, DumbAware {
             ?: conversationService.createConversation()
 
         addChatTab(project, toolWindow, conversation, true)
+        setupToolbar(project, toolWindow)
+    }
+
+    private fun setupToolbar(project: Project, toolWindow: ToolWindow) {
+        val actionGroup = com.intellij.openapi.actionSystem.DefaultActionGroup()
+        
+        // New Chat Action
+        actionGroup.add(object : com.intellij.openapi.actionSystem.AnAction("New Chat", "Create a new conversation", com.intellij.icons.AllIcons.General.Add) {
+            override fun actionPerformed(e: com.intellij.openapi.actionSystem.AnActionEvent) {
+                val service = ConversationService.getInstance(project)
+                val newConv = service.createConversation()
+                addChatTab(project, toolWindow, newConv, true)
+            }
+        })
+
+        // History Action
+        actionGroup.add(object : com.intellij.openapi.actionSystem.AnAction("History", "Show conversation history", com.intellij.icons.AllIcons.General.ChevronDown) {
+            override fun actionPerformed(e: com.intellij.openapi.actionSystem.AnActionEvent) {
+                val currentPanel = toolWindow.contentManager.selectedContent?.component as? ClaudeMainPanel
+                currentPanel?.showConversationHistoryDropdown()
+            }
+        })
+
+        toolWindow.setTitleActions(listOf(actionGroup.getChildren(null).first(), actionGroup.getChildren(null).last()))
     }
 
     override fun shouldBeAvailable(project: Project): Boolean = true
@@ -36,9 +60,10 @@ class ClaudeToolWindowFactory : ToolWindowFactory, DumbAware {
             val panel = ClaudeMainPanel(project, conversation)
             val contentFactory = ContentFactory.getInstance()
             
-            val title = conversation.title.ifEmpty { 
-                conversation.messages.firstOrNull { it.role == com.achaclaude.models.MessageRole.USER }
-                    ?.content?.take(15) ?: "New Chat" 
+            val title = if (conversation.title == "New Conversation") {
+                conversation.generateTitle()
+            } else {
+                conversation.title
             }
             val content = contentFactory.createContent(panel, title, false)
             content.isCloseable = true

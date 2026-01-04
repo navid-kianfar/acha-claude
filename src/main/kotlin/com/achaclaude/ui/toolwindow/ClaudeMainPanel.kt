@@ -157,9 +157,6 @@ class ClaudeMainPanel(
             isOpaque = false
             background = JBColor.background()
 
-            // Modern header with chat title dropdown
-            add(createHeader(), BorderLayout.NORTH)
-
             // Message list in scroll pane
             val scrollPane = JBScrollPane(
                 messageListPanel,
@@ -171,82 +168,13 @@ class ClaudeMainPanel(
             add(scrollPane, BorderLayout.CENTER)
 
             // Bottom area with controls and input
-            add(createBottomPanel(), BorderLayout.SOUTH)
+            add(chatInputPanel, BorderLayout.SOUTH)
         }
 
         add(mainContent, BorderLayout.CENTER)
         updateChatTitleButton()
     }
 
-    private fun createHeader(): JPanel {
-        return JPanel(BorderLayout()).apply {
-            isOpaque = true
-            // Use a very subtle, clean border and background
-            border = JBUI.Borders.customLine(JBColor.border(), 0, 0, 1, 0)
-            background = JBColor.namedColor("Editor.background", JBColor.background())
-
-            // Left: Chat title dropdown and new chat
-            val leftPanel = JPanel(FlowLayout(FlowLayout.LEFT, 4, 0)).apply {
-                isOpaque = false
-                
-                // New chat button
-                add(createIconButton(AllIcons.General.Add, "New Chat (Cmd+N)") {
-                    createNewConversation()
-                })
-
-                // Chat title dropdown
-                add(chatTitleButton.apply {
-                    icon = AllIcons.General.ChevronDown
-                    iconTextGap = 4
-                    horizontalTextPosition = SwingConstants.LEADING
-                    font = font.deriveFont(Font.BOLD, 12f)
-                })
-
-                // Close chat button (Trash)
-                add(createIconButton(AllIcons.Actions.Close, "Close Chat Tab") {
-                    deleteCurrentConversation()
-                })
-            }
-
-            // Right: Mode indicator, clear, and settings
-            val rightPanel = JPanel(FlowLayout(FlowLayout.RIGHT, 4, 0)).apply {
-                isOpaque = false
-
-                // Mode indicator with icon
-                add(modeLabel)
-
-                add(createIconButton(AllIcons.Actions.GC, "Clear Chat") {
-                    clearCurrentConversation()
-                })
-
-                add(createIconButton(AllIcons.General.Settings, "Settings") {
-                    showSettings()
-                })
-            }
-
-            add(leftPanel, BorderLayout.WEST)
-            add(rightPanel, BorderLayout.EAST)
-        }
-    }
-
-    private fun createBottomPanel(): JPanel {
-        return JPanel(BorderLayout()).apply {
-            isOpaque = false
-            add(chatInputPanel, BorderLayout.CENTER)
-        }
-    }
-
-    private fun createIconButton(icon: Icon, tooltip: String, action: () -> Unit): JButton {
-        return JButton(icon).apply {
-            toolTipText = tooltip
-            isBorderPainted = false
-            isContentAreaFilled = false
-            isFocusPainted = false
-            preferredSize = JBUI.size(24, 24)
-            cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-            addActionListener { action() }
-        }
-    }
 
     private fun syncModelComboBox() {
         chatInputPanel.setSelectedModel(settings.selectedModel)
@@ -393,7 +321,7 @@ class ClaudeMainPanel(
         chatTitleButton.toolTipText = "Click to switch chats ($title)"
     }
 
-    private fun showConversationHistoryDropdown() {
+    fun showConversationHistoryDropdown() {
         val conversations = conversationService.getAllConversations()
             .sortedByDescending { it.updatedAt }
             .filter { it.messages.isNotEmpty() || it.id == conversation.id }
@@ -535,7 +463,12 @@ class ClaudeMainPanel(
                 }
 
                 // Left side: Text
-                val displayTitle = if (value.title == "New Conversation") value.generateTitle() else value.title
+                val displayTitle = if (value.title == "New Conversation" || value.title.isEmpty()) {
+                    value.generateTitle()
+                } else {
+                    value.title
+                }
+                
                 val titleLabel = JLabel(displayTitle).apply {
                     font = font.deriveFont(if (value.id == conversation.id) Font.BOLD else Font.PLAIN, 12f)
                     foreground = JBColor.foreground()

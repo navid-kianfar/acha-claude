@@ -71,13 +71,15 @@ class ChatInputPanel(
 
     private val contextIndicator = ContextUsageCircle()
     
-    private val modelButton = JButton().apply {
+    private val modelButton = JButton("Sonnet").apply {
         isBorderPainted = false
         isContentAreaFilled = false
         isFocusPainted = false
         font = JBUI.Fonts.label(10f)
+        foreground = JBColor.GRAY
         cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         icon = AllIcons.General.ChevronDown
+        iconTextGap = 2
         horizontalTextPosition = SwingConstants.LEADING
         addActionListener { showModelPopup() }
     }
@@ -135,12 +137,13 @@ class ChatInputPanel(
 
     private fun createMicButton(): JButton {
         return JButton().apply {
-            // Using Profile icon (rounded) for voice
-            icon = AllIcons.Actions.Profile
+            // Load custom mic icon
+            val baseIcon = com.intellij.openapi.util.IconLoader.getIcon("/icons/mic.svg", ChatInputPanel::class.java)
+            icon = baseIcon
             toolTipText = "Voice Prompt (Dictation)"
-            preferredSize = JBUI.size(32, 32)
-            minimumSize = JBUI.size(32, 32)
-            maximumSize = JBUI.size(32, 32)
+            preferredSize = JBUI.size(32, 28) // Slightly shorter to fit well
+            minimumSize = JBUI.size(32, 28)
+            maximumSize = JBUI.size(32, 28)
             isBorderPainted = false
             isContentAreaFilled = false
             isFocusPainted = false
@@ -150,15 +153,12 @@ class ChatInputPanel(
             // Tint icon based on theme
             addHierarchyListener { 
                 if (it.changeFlags and java.awt.event.HierarchyEvent.SHOWING_CHANGED.toLong() != 0L && isShowing) {
-                    val baseIcon = AllIcons.Actions.Profile
                     icon = if (!JBColor.isBright()) {
                         baseIcon // Default standard gray/white
                     } else {
-                        // Purple for light mode
+                        // Vibrant Purple for light mode (#9B6DFF)
                         try {
-                            // If colorize is tricky across versions, we'll just use a themed JBColor for now or fallback
-                            com.intellij.ui.JBColor(Color(155, 109, 255), Color(155, 109, 255))
-                            baseIcon
+                            com.intellij.util.IconUtil.colorize(baseIcon, Color(155, 109, 255))
                         } catch (e: Exception) {
                             baseIcon
                         }
