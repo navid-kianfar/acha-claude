@@ -88,8 +88,11 @@ class MarkdownRenderer(private val project: Project) {
         return result
     }
 
+    // Counter for unique code block IDs
+    private var codeBlockCounter = 0
+
     /**
-     * Apply syntax highlighting to code blocks
+     * Apply syntax highlighting to code blocks with copy button
      */
     private fun processCodeBlocks(html: String): String {
         // Match <pre><code class="language-xxx"> blocks
@@ -104,10 +107,19 @@ class MarkdownRenderer(private val project: Project) {
                 .replace("&quot;", "\"")
 
             val highlightedCode = highlightCode(code, language)
+            val blockId = "code-block-${codeBlockCounter++}"
 
-            """<div class="code-block">
+            // Encode the code for the data attribute (escape quotes and special chars)
+            val encodedCode = code.trim()
+                .replace("\\", "\\\\")
+                .replace("\"", "&quot;")
+                .replace("\n", "&#10;")
+                .replace("\r", "&#13;")
+
+            """<div class="code-block" id="$blockId">
                 <div class="code-header">
                     <span class="code-language">$language</span>
+                    <span class="code-copy-btn" data-code="$encodedCode" title="Copy code">Copy</span>
                 </div>
                 <pre class="code-content"><code>$highlightedCode</code></pre>
             </div>"""
@@ -872,16 +884,31 @@ class MarkdownRenderer(private val project: Project) {
             .code-block {
                 margin-top: 8px;
                 margin-bottom: 8px;
+                position: relative;
             }
             .code-header {
                 background-color: $codeBorder;
                 padding: 4px 12px;
                 font-family: sans-serif;
                 font-size: 10pt;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
             }
             .code-language {
                 color: $textColor;
                 font-weight: bold;
+            }
+            .code-copy-btn {
+                color: $linkColor;
+                cursor: pointer;
+                font-size: 9pt;
+                padding: 2px 8px;
+                border-radius: 4px;
+                background-color: rgba(155, 109, 255, 0.1);
+            }
+            .code-copy-btn:hover {
+                background-color: rgba(155, 109, 255, 0.2);
             }
             .code-content {
                 margin-top: 0;

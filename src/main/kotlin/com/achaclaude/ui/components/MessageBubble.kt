@@ -332,6 +332,61 @@ class MessageBubble(
             border = JBUI.Borders.empty()
             putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true)
             font = Font(Font.SANS_SERIF, Font.PLAIN, 14)
+
+            // Add mouse listener for copy buttons in code blocks
+            addMouseListener(object : java.awt.event.MouseAdapter() {
+                override fun mouseClicked(e: java.awt.event.MouseEvent) {
+                    handleCodeBlockClick(e)
+                }
+            })
+        }
+    }
+
+    /**
+     * Handle clicks on code block copy buttons
+     */
+    private fun handleCodeBlockClick(e: java.awt.event.MouseEvent) {
+        try {
+            val editorPane = e.source as? JEditorPane ?: return
+            val doc = editorPane.document as? javax.swing.text.html.HTMLDocument ?: return
+            val pos = editorPane.viewToModel2D(e.point)
+            if (pos < 0) return
+
+            // Find the element at click position
+            val element = doc.getCharacterElement(pos)
+            var current: javax.swing.text.Element? = element
+
+            // Walk up to find if we clicked on a copy button span
+            while (current != null) {
+                val attrs = current.attributes
+                val className = attrs.getAttribute(javax.swing.text.html.HTML.Attribute.CLASS)?.toString()
+
+                if (className == "code-copy-btn") {
+                    // Get the data-code attribute
+                    val dataCode = attrs.getAttribute(javax.swing.text.html.HTML.Attribute.DATA)?.toString()
+                        ?: (attrs as? javax.swing.text.SimpleAttributeSet)?.getAttribute("data-code")?.toString()
+
+                    if (dataCode != null) {
+                        // Decode the code
+                        val code = dataCode
+                            .replace("&#10;", "\n")
+                            .replace("&#13;", "\r")
+                            .replace("&quot;", "\"")
+                            .replace("\\\\", "\\")
+
+                        // Copy to clipboard
+                        val clipboard = Toolkit.getDefaultToolkit().systemClipboard
+                        clipboard.setContents(java.awt.datatransfer.StringSelection(code), null)
+
+                        // Show feedback (flash effect not easily possible in HTML, but button exists in action bar)
+                        return
+                    }
+                }
+
+                current = current.parentElement
+            }
+        } catch (ex: Exception) {
+            // Ignore click handling errors
         }
     }
 

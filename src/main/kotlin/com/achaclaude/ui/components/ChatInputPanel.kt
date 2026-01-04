@@ -73,7 +73,7 @@ class ChatInputPanel(
 
     private val contextIndicator = ContextUsageCircle()
     
-    private val modelButton = JButton("Sonnet").apply {
+    private val modelButton = JButton("Opus").apply {
         isBorderPainted = false
         isContentAreaFilled = false
         isFocusPainted = false
@@ -1112,16 +1112,30 @@ try {
             fileList.selectionMode = ListSelectionModel.SINGLE_SELECTION
             fileList.cellRenderer = object : DefaultListCellRenderer() {
                 override fun getListCellRendererComponent(list: JList<*>?, value: Any?, index: Int, isSelected: Boolean, cellHasFocus: Boolean): Component {
-                    val c = super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus)
+                    val fullPath = value as? String ?: ""
+                    val isDir = fullPath.endsWith("/")
+
+                    // Format: filename • parent/path (Google Antigravity style)
+                    val cleanPath = fullPath.removeSuffix("/")
+                    val fileName = cleanPath.substringAfterLast("/")
+                    val parentPath = cleanPath.substringBeforeLast("/", "")
+
+                    val displayText = if (parentPath.isNotEmpty()) {
+                        "<html><b>$fileName</b> <span style='color: gray; font-size: 90%'>• $parentPath</span></html>"
+                    } else {
+                        "<html><b>$fileName</b></html>"
+                    }
+
+                    val c = super.getListCellRendererComponent(list, displayText, index, isSelected, cellHasFocus)
                     if (c is JLabel) {
                         c.border = JBUI.Borders.empty(6, 12)
-                        val text = value as? String ?: ""
-                        if (text.endsWith("/")) {
+                        if (isDir) {
                             c.icon = AllIcons.Nodes.Folder
-                            c.foreground = JBColor.namedColor("Label.infoForeground", JBColor(0x9B6DFF, 0xB794F6)) // Claude Purple
+                            if (!isSelected) {
+                                c.foreground = JBColor.namedColor("Label.infoForeground", JBColor(0x9B6DFF, 0xB794F6)) // Claude Purple
+                            }
                         } else {
                             c.icon = AllIcons.FileTypes.Text
-                            c.foreground = JBColor.foreground()
                         }
                     }
                     return c
@@ -1244,16 +1258,11 @@ try {
         // Redundant with new picker
     }
 
-    private class FileChip(val fullPath: String, displayName: String) : JPanel(BorderLayout()) {
+    private inner class FileChip(val fullPath: String, displayName: String, private val onRemove: () -> Unit) : JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)) {
         init {
             isOpaque = false
-            val label = JLabel(displayName).apply {
-                font = JBUI.Fonts.label(13f)
-                foreground = Color(155, 109, 255) // Claude Purple
-                border = JBUI.Borders.empty(1, 4)
-            }
-            
-            val content = object : JPanel(BorderLayout()) {
+
+            val content = object : JPanel(FlowLayout(FlowLayout.LEFT, 2, 0)) {
                 override fun paintComponent(g: Graphics) {
                     val g2 = g.create() as Graphics2D
                     g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -1263,27 +1272,52 @@ try {
                 }
             }.apply {
                 isOpaque = false
-                border = JBUI.Borders.empty(1, 4)
-                add(label, BorderLayout.CENTER)
+                border = JBUI.Borders.empty(2, 6, 2, 4)
+
+                // File icon
+                add(JLabel(AllIcons.FileTypes.Text).apply {
+                    preferredSize = Dimension(12, 12)
+                })
+
+                // File name label
+                add(JLabel(displayName).apply {
+                    font = JBUI.Fonts.label(12f)
+                    foreground = Color(155, 109, 255) // Claude Purple
+                })
+
+                // Small remove button (x)
+                add(JLabel(AllIcons.Actions.Close).apply {
+                    preferredSize = Dimension(12, 12)
+                    cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+                    toolTipText = "Remove"
+                    addMouseListener(object : MouseAdapter() {
+                        override fun mouseClicked(e: MouseEvent) {
+                            onRemove()
+                        }
+                    })
+                })
             }
-            
-            add(content, BorderLayout.CENTER)
-            border = JBUI.Borders.empty(0, 2)
+
+            add(content)
+            border = JBUI.Borders.empty(0, 1)
             setAlignmentY(0.85f) // Adjust vertical alignment in text flow
         }
-        
+
         override fun getPreferredSize(): Dimension {
             val d = super.getPreferredSize()
-            return Dimension(d.width, 18)
+            return Dimension(d.width, 20)
         }
+
+        override fun getMaximumSize(): Dimension = preferredSize
+        override fun getMinimumSize(): Dimension = preferredSize
     }
 
     private fun insertFileMention(relativePath: String, isDir: Boolean = false) {
         if (showingPlaceholder) hidePlaceholder()
-        
+
         val doc = textPane.styledDocument
         val caretPos = textPane.caretPosition
-        
+
         // Find and remove the trigger character and search query
         var startPos = caretPos - 1
         while (startPos >= 0) {
@@ -1292,19 +1326,46 @@ try {
             if (char.isWhitespace()) break
             startPos--
         }
-        
+
         if (startPos >= 0 && doc.getText(startPos, 1)[0] == '@') {
             doc.remove(startPos, caretPos - startPos)
-            
+
             // Insert the chip
             textPane.caretPosition = startPos
-            val chip = FileChip(relativePath, relativePath.substringAfterLast("/"))
+            val insertPosition = startPos
+            val chip = FileChip(relativePath, relativePath.substringAfterLast("/")) {
+                // onRemove callback - remove the chip from the document
+                SwingUtilities.invokeLater {
+                    removeFileChip(insertPosition)
+                }
+            }
             textPane.insertComponent(chip)
-            
+
             // Add a space after if it's a file
             if (!isDir) {
                 doc.insertString(textPane.caretPosition, " ", null)
             }
+        }
+    }
+
+    private fun removeFileChip(position: Int) {
+        try {
+            val doc = textPane.styledDocument
+            // Find and remove the component at or near the given position
+            for (i in 0 until doc.length) {
+                val element = doc.getCharacterElement(i)
+                val attr = element.attributes
+                val component = javax.swing.text.StyleConstants.getComponent(attr)
+                if (component is FileChip) {
+                    // Remove the chip character and any trailing space
+                    val endPos = if (i + 1 < doc.length && doc.getText(i + 1, 1) == " ") i + 2 else i + 1
+                    doc.remove(i, endPos - i)
+                    updateSendButton()
+                    return
+                }
+            }
+        } catch (e: Exception) {
+            // Ignore removal errors
         }
     }
 

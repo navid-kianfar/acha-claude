@@ -31,10 +31,7 @@ class MessageListPanel(
         horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
     }
 
-    private val persistentStepsPanel = StepsPanel().apply {
-        isVisible = false
-        border = JBUI.Borders.customLine(JBUI.CurrentTheme.CustomFrameDecorations.separatorForeground(), 1, 0, 0, 0)
-    }
+    // Steps panel removed - was not functional
 
     private var typingIndicator: JPanel? = null
     private var streamingBubble: MessageBubble? = null
@@ -61,7 +58,6 @@ class MessageListPanel(
         background = JBColor.background()
         isOpaque = false
         add(scrollPane, BorderLayout.CENTER)
-        add(persistentStepsPanel, BorderLayout.SOUTH)
     }
 
     fun addMessage(message: Message) {
@@ -74,9 +70,8 @@ class MessageListPanel(
         messagesContainer.add(bubble)
         messagesContainer.add(Box.createVerticalStrut(8))
 
-        if (message.role == MessageRole.ASSISTANT) {
-            streamingBubble = bubble
-        }
+        // Don't set streamingBubble here - it should only be set during appendToLastMessage
+        // Setting it here was causing issues when messages were added via listener after streaming
 
         revalidate()
         repaint()
@@ -86,8 +81,6 @@ class MessageListPanel(
     fun clearMessages() {
         messagesContainer.removeAll()
         streamingBubble = null
-        persistentStepsPanel.updateSteps(emptyList())
-        persistentStepsPanel.isVisible = false
         revalidate()
         repaint()
     }
@@ -99,8 +92,6 @@ class MessageListPanel(
             // Don't pre-create streamingBubble here - create it lazily in appendToLastMessage
             // This prevents duplicate bubbles when the flow is: user message → typing → streaming
             streamingBubble = null
-
-            persistentStepsPanel.isVisible = true // Show steps panel when typing starts
             revalidate()
             repaint()
             scrollToBottom()
@@ -156,14 +147,6 @@ class MessageListPanel(
     fun appendThinkingToLastMessage(thinking: String) {
         streamingBubble?.appendThinking(thinking)
         scrollToBottom()
-    }
-
-    fun updateStepsToLastMessage(steps: List<com.achaclaude.models.Step>) {
-        persistentStepsPanel.updateSteps(steps)
-        persistentStepsPanel.isVisible = steps.isNotEmpty()
-        if (persistentStepsPanel.isVisible) {
-            scrollToBottom()
-        }
     }
 
     private fun createTypingIndicator(): JPanel {

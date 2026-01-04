@@ -29,7 +29,7 @@ class AchaClaudeSettings : PersistentStateComponent<AchaClaudeSettings.State> {
         var oauthAccessToken: String = "",
         var oauthRefreshToken: String = "",
         var oauthTokenExpiresAt: Long = 0,
-        var selectedModel: String = "claude-sonnet-4-5-20250929",
+        var selectedModel: String = "claude-opus-4-5-20251101",
         var autoAcceptDefault: Boolean = false,
         var extendedThinkingDefault: Boolean = false,
         var shareFileContext: Boolean = true,
