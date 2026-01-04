@@ -115,7 +115,7 @@ class MarkdownRenderer(private val project: Project) {
     }
 
     /**
-     * Process diff code blocks with +/- highlighting
+     * Process diff code blocks - VS Code style with Before/After panels
      */
     private fun processDiffBlocks(html: String): String {
         // Match diff code blocks
@@ -127,15 +127,117 @@ class MarkdownRenderer(private val project: Project) {
                 .replace("&gt;", ">")
                 .replace("&amp;", "&")
 
-            val highlightedDiff = highlightDiff(diffContent)
+            // Parse diff into before/after code blocks
+            val (beforeCode, afterCode, fileName) = parseDiffToBeforeAfter(diffContent)
 
-            """<div class="diff-block">
-                <div class="diff-header">
-                    <span class="diff-icon">±</span>
-                    <span class="diff-label">Diff</span>
+            // Detect language from file extension for syntax highlighting
+            val language = detectLanguageFromFileName(fileName)
+            val highlightedBefore = if (language != "text") highlightCode(beforeCode, language) else escapeHtml(beforeCode)
+            val highlightedAfter = if (language != "text") highlightCode(afterCode, language) else escapeHtml(afterCode)
+
+            """<div class="diff-container">
+                <div class="diff-panel diff-before">
+                    <div class="diff-panel-header">
+                        <span class="diff-panel-icon">−</span>
+                        <span class="diff-panel-title">Before</span>
+                        <span class="diff-panel-file">$fileName</span>
+                    </div>
+                    <pre class="diff-panel-content diff-before-content">$highlightedBefore</pre>
                 </div>
-                <pre class="diff-content">$highlightedDiff</pre>
+                <div class="diff-panel diff-after">
+                    <div class="diff-panel-header">
+                        <span class="diff-panel-icon">+</span>
+                        <span class="diff-panel-title">After</span>
+                        <span class="diff-panel-file">$fileName</span>
+                    </div>
+                    <pre class="diff-panel-content diff-after-content">$highlightedAfter</pre>
+                </div>
             </div>"""
+        }
+    }
+
+    /**
+     * Parse unified diff format into before and after code
+     */
+    private fun parseDiffToBeforeAfter(diff: String): Triple<String, String, String> {
+        val lines = diff.lines()
+        val beforeLines = mutableListOf<String>()
+        val afterLines = mutableListOf<String>()
+        var fileName = "file"
+
+        for (line in lines) {
+            when {
+                line.startsWith("---") -> {
+                    // Extract filename from --- a/filename
+                    fileName = line.removePrefix("--- ").removePrefix("a/").trim()
+                }
+                line.startsWith("+++") -> {
+                    // Could also extract from +++ b/filename
+                    if (fileName == "file") {
+                        fileName = line.removePrefix("+++ ").removePrefix("b/").trim()
+                    }
+                }
+                line.startsWith("@@") -> {
+                    // Hunk header - skip
+                }
+                line.startsWith("-") && !line.startsWith("---") -> {
+                    // Removed line - add to before only
+                    beforeLines.add(line.substring(1))
+                }
+                line.startsWith("+") && !line.startsWith("+++") -> {
+                    // Added line - add to after only
+                    afterLines.add(line.substring(1))
+                }
+                line.startsWith(" ") -> {
+                    // Context line - add to both
+                    beforeLines.add(line.substring(1))
+                    afterLines.add(line.substring(1))
+                }
+                line.isEmpty() -> {
+                    // Empty line in context
+                    beforeLines.add("")
+                    afterLines.add("")
+                }
+                else -> {
+                    // Unrecognized - might be raw content without diff markers
+                    beforeLines.add(line)
+                    afterLines.add(line)
+                }
+            }
+        }
+
+        return Triple(
+            beforeLines.joinToString("\n"),
+            afterLines.joinToString("\n"),
+            fileName
+        )
+    }
+
+    /**
+     * Detect programming language from file name/extension
+     */
+    private fun detectLanguageFromFileName(fileName: String): String {
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        return when (extension) {
+            "kt", "kts" -> "kotlin"
+            "java" -> "java"
+            "js", "jsx", "mjs" -> "javascript"
+            "ts", "tsx" -> "typescript"
+            "py" -> "python"
+            "rs" -> "rust"
+            "go" -> "go"
+            "swift" -> "swift"
+            "c", "h" -> "c"
+            "cpp", "cc", "cxx", "hpp" -> "cpp"
+            "html", "htm" -> "html"
+            "xml", "svg" -> "xml"
+            "css", "scss", "sass", "less" -> "css"
+            "json" -> "json"
+            "yaml", "yml" -> "yaml"
+            "sql" -> "sql"
+            "sh", "bash", "zsh" -> "bash"
+            "md", "markdown" -> "markdown"
+            else -> "text"
         }
     }
 
@@ -195,25 +297,6 @@ class MarkdownRenderer(private val project: Project) {
     }
 
     /**
-     * Highlight diff content
-     */
-    private fun highlightDiff(diff: String): String {
-        return diff.lines().joinToString("\n") { line ->
-            when {
-                line.startsWith("+++") || line.startsWith("---") ->
-                    """<span class="diff-file-header">${escapeHtml(line)}</span>"""
-                line.startsWith("@@") ->
-                    """<span class="diff-hunk-header">${escapeHtml(line)}</span>"""
-                line.startsWith("+") ->
-                    """<span class="diff-added">${escapeHtml(line)}</span>"""
-                line.startsWith("-") ->
-                    """<span class="diff-removed">${escapeHtml(line)}</span>"""
-                else -> escapeHtml(line)
-            }
-        }
-    }
-
-    /**
      * Process terminal output with ANSI escape code support
      */
     private fun processTerminalOutput(content: String): String {
@@ -261,39 +344,109 @@ class MarkdownRenderer(private val project: Project) {
     }
 
     /**
-     * Highlight common terminal output patterns
+     * Highlight common terminal output patterns with full-line coloring
      */
     private fun highlightTerminalPatterns(content: String): String {
-        var result = content
-
-        // Command prompts
-        result = result.replace(Regex("""^(\$|&gt;|#)\s""", RegexOption.MULTILINE)) {
-            """<span class="terminal-prompt">${it.value}</span>"""
+        // Process line by line for full-line coloring
+        return content.lines().joinToString("\n") { line ->
+            highlightTerminalLine(line)
         }
+    }
+
+    /**
+     * Highlight a single terminal line - applies full-line styling for errors/success/warnings
+     */
+    private fun highlightTerminalLine(line: String): String {
+        val lowerLine = line.lowercase()
+
+        // Check for full-line patterns first (errors, success, warnings)
+        return when {
+            // Error patterns - full line red background
+            lowerLine.contains("error") || lowerLine.contains("failed") ||
+            lowerLine.contains("failure") || lowerLine.contains("exception") ||
+            lowerLine.contains("fatal") || lowerLine.contains("cannot") ||
+            lowerLine.contains("not found") || lowerLine.contains("denied") ||
+            lowerLine.startsWith("e ") || lowerLine.startsWith("err:") ||
+            lowerLine.startsWith("error:") -> {
+                """<span class="terminal-line-error">${escapeHtml(line)}</span>"""
+            }
+
+            // Success patterns - full line green background
+            lowerLine.contains("success") || lowerLine.contains("passed") ||
+            lowerLine.contains("completed") || lowerLine.contains("done") ||
+            lowerLine.contains("built") || lowerLine.contains("installed") ||
+            lowerLine.contains("✓") || lowerLine.contains("✔") ||
+            lowerLine.startsWith("ok") || lowerLine.startsWith("pass") -> {
+                """<span class="terminal-line-success">${escapeHtml(line)}</span>"""
+            }
+
+            // Warning patterns - full line yellow background
+            lowerLine.contains("warning") || lowerLine.contains("warn") ||
+            lowerLine.contains("deprecated") || lowerLine.contains("caution") ||
+            lowerLine.startsWith("w ") || lowerLine.startsWith("warn:") ||
+            lowerLine.startsWith("warning:") -> {
+                """<span class="terminal-line-warning">${escapeHtml(line)}</span>"""
+            }
+
+            // Info/debug patterns - subtle styling
+            lowerLine.startsWith("info:") || lowerLine.startsWith("debug:") ||
+            lowerLine.startsWith("i ") || lowerLine.startsWith("d ") -> {
+                """<span class="terminal-line-info">${escapeHtml(line)}</span>"""
+            }
+
+            // Command prompts
+            line.trimStart().startsWith("$") || line.trimStart().startsWith(">") ||
+            line.trimStart().startsWith("#") || line.trimStart().startsWith("%") -> {
+                highlightCommandLine(line)
+            }
+
+            // Default - apply inline highlighting
+            else -> highlightTerminalInline(escapeHtml(line))
+        }
+    }
+
+    /**
+     * Highlight a command line (starts with prompt)
+     */
+    private fun highlightCommandLine(line: String): String {
+        val escapedLine = escapeHtml(line)
+        // Find the prompt and highlight it
+        val promptMatch = Regex("""^(\s*)(\$|&gt;|#|%)\s*(.*)$""").find(escapedLine)
+        return if (promptMatch != null) {
+            val (indent, prompt, command) = promptMatch.destructured
+            """$indent<span class="terminal-prompt">$prompt</span> <span class="terminal-command">$command</span>"""
+        } else {
+            escapedLine
+        }
+    }
+
+    /**
+     * Apply inline highlighting for file paths, numbers, etc.
+     */
+    private fun highlightTerminalInline(line: String): String {
+        var result = line
 
         // File paths
         result = result.replace(Regex("""(/[\w\-./]+)""")) {
             """<span class="terminal-path">${it.groupValues[1]}</span>"""
         }
 
-        // Success messages
-        result = result.replace(Regex("""(?i)(success|passed|ok|done|completed)""")) {
-            """<span class="terminal-success">${it.value}</span>"""
+        // URLs
+        result = result.replace(Regex("""(https?://[\w\-._~:/?#\[\]@!${'$'}&'()*+,;=%]+)""")) {
+            """<span class="terminal-url">${it.groupValues[1]}</span>"""
         }
 
-        // Error messages
-        result = result.replace(Regex("""(?i)(error|failed|failure|exception)""")) {
-            """<span class="terminal-error">${it.value}</span>"""
-        }
-
-        // Warning messages
-        result = result.replace(Regex("""(?i)(warning|warn|deprecated)""")) {
-            """<span class="terminal-warning">${it.value}</span>"""
-        }
-
-        // Numbers
-        result = result.replace(Regex("""\b(\d+)\b""")) {
+        // Numbers (but not within paths)
+        result = result.replace(Regex("""\b(\d+(?:\.\d+)?)\b""")) {
             """<span class="terminal-number">${it.groupValues[1]}</span>"""
+        }
+
+        // Quoted strings
+        result = result.replace(Regex(""""([^"]*)"""")) {
+            """<span class="terminal-string">"${it.groupValues[1]}"</span>"""
+        }
+        result = result.replace(Regex("""'([^']*)'""")) {
+            """<span class="terminal-string">'${it.groupValues[1]}'</span>"""
         }
 
         return result
@@ -758,48 +911,65 @@ class MarkdownRenderer(private val project: Project) {
             .syntax-link { color: $linkColor; }
             .syntax-code { background-color: $codeBackground; }
 
-            /* Diff styles */
-            .diff-block {
+            /* Diff styles - VS Code style before/after panels */
+            .diff-container {
                 margin-top: 8px;
+                margin-bottom: 8px;
+            }
+            .diff-panel {
                 margin-bottom: 8px;
                 border-width: 1px;
                 border-style: solid;
                 border-color: $codeBorder;
             }
-            .diff-header {
-                background-color: $codeBorder;
-                padding: 4px 12px;
+            .diff-panel-header {
+                padding: 6px 12px;
                 font-family: sans-serif;
                 font-size: 10pt;
             }
-            .diff-icon { margin-right: 6px; }
-            .diff-label { font-weight: bold; }
-            .diff-content {
+            .diff-before .diff-panel-header {
+                background-color: $removedBg;
+                border-bottom-width: 1px;
+                border-bottom-style: solid;
+                border-bottom-color: $codeBorder;
+            }
+            .diff-after .diff-panel-header {
+                background-color: $addedBg;
+                border-bottom-width: 1px;
+                border-bottom-style: solid;
+                border-bottom-color: $codeBorder;
+            }
+            .diff-panel-icon {
+                font-weight: bold;
+                margin-right: 8px;
+            }
+            .diff-before .diff-panel-icon { color: $removedColor; }
+            .diff-after .diff-panel-icon { color: $addedColor; }
+            .diff-panel-title {
+                font-weight: bold;
+                margin-right: 12px;
+            }
+            .diff-before .diff-panel-title { color: $removedColor; }
+            .diff-after .diff-panel-title { color: $addedColor; }
+            .diff-panel-file {
+                color: $commentColor;
+                font-style: italic;
+            }
+            .diff-panel-content {
                 margin: 0;
-                padding: 8px 12px;
+                padding: 12px;
                 background-color: $codeBackground;
                 border: none;
             }
-            .diff-added {
-                background-color: $addedBg;
-                color: $addedColor;
-                display: block;
-                padding: 1px 4px;
+            .diff-before-content {
+                border-left-width: 3px;
+                border-left-style: solid;
+                border-left-color: $removedColor;
             }
-            .diff-removed {
-                background-color: $removedBg;
-                color: $removedColor;
-                display: block;
-                padding: 1px 4px;
-            }
-            .diff-file-header {
-                color: $commentColor;
-                font-weight: bold;
-                display: block;
-            }
-            .diff-hunk-header {
-                color: $annotationColor;
-                display: block;
+            .diff-after-content {
+                border-left-width: 3px;
+                border-left-style: solid;
+                border-left-color: $addedColor;
             }
 
             /* Terminal styles */
@@ -838,11 +1008,53 @@ class MarkdownRenderer(private val project: Project) {
                 border: none;
             }
             .terminal-prompt { color: #27C93F; }
+            .terminal-command { color: #61AFEF; }
             .terminal-path { color: #61AFEF; }
-            .terminal-success { color: #98C379; font-weight: bold; }
-            .terminal-error { color: #E06C75; font-weight: bold; }
-            .terminal-warning { color: #E5C07B; }
+            .terminal-url { color: #61AFEF; text-decoration: underline; }
+            .terminal-string { color: #98C379; }
             .terminal-number { color: #D19A66; }
+
+            /* Full-line terminal coloring for status messages */
+            .terminal-line-error {
+                display: block;
+                background-color: rgba(224, 108, 117, 0.25);
+                color: #F14C4C;
+                padding: 2px 6px;
+                margin: 1px -6px;
+                border-left-width: 3px;
+                border-left-style: solid;
+                border-left-color: #F14C4C;
+            }
+            .terminal-line-success {
+                display: block;
+                background-color: rgba(152, 195, 121, 0.2);
+                color: #98C379;
+                padding: 2px 6px;
+                margin: 1px -6px;
+                border-left-width: 3px;
+                border-left-style: solid;
+                border-left-color: #98C379;
+            }
+            .terminal-line-warning {
+                display: block;
+                background-color: rgba(229, 192, 123, 0.2);
+                color: #E5C07B;
+                padding: 2px 6px;
+                margin: 1px -6px;
+                border-left-width: 3px;
+                border-left-style: solid;
+                border-left-color: #E5C07B;
+            }
+            .terminal-line-info {
+                display: block;
+                background-color: rgba(97, 175, 239, 0.15);
+                color: #61AFEF;
+                padding: 2px 6px;
+                margin: 1px -6px;
+                border-left-width: 3px;
+                border-left-style: solid;
+                border-left-color: #61AFEF;
+            }
 
             /* ANSI colors */
             .ansi-bold { font-weight: bold; }

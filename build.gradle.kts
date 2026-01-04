@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.achaclaude"
-version = "1.9.9"
+version = "1.10.0"
 
 repositories {
     mavenCentral()
@@ -76,6 +76,15 @@ tasks {
         """.trimIndent())
 
         changeNotes.set("""
+            <b>Version 1.10.0</b><br>
+            <ul>
+                <li>New: VS Code-style diff view with separate "Before" and "After" panels</li>
+                <li>New: Full-line terminal coloring for errors (red), success (green), warnings (yellow)</li>
+                <li>New: Command prompt highlighting with distinct prompt and command colors</li>
+                <li>New: Inline terminal highlighting for paths, URLs, strings, and numbers</li>
+                <li>Improved: Diff panels show syntax highlighting for detected language</li>
+                <li>Improved: Diff panels have colored left border (red for before, green for after)</li>
+            </ul>
             <b>Version 1.9.9</b><br>
             <ul>
                 <li>New: Syntax highlighting for 15+ languages (Kotlin, Java, Python, JS/TS, Rust, Go, etc.)</li>
