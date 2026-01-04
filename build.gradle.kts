@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.achaclaude"
-version = "1.10.0"
+version = "1.12.0"
 
 repositories {
     mavenCentral()
@@ -76,6 +76,23 @@ tasks {
         """.trimIndent())
 
         changeNotes.set("""
+            <b>Version 1.12.0</b><br>
+            <ul>
+                <li>New: Two-column side-by-side diff viewer with syntax highlighting</li>
+                <li>New: Click compact diff preview to open full-screen dialog with line-by-line alignment</li>
+                <li>New: Synchronized scrolling between left/right diff panels</li>
+                <li>New: Line number gutters on both sides of diff dialog</li>
+                <li>New: Copy Left/Copy Right buttons in diff dialog</li>
+            </ul>
+            <b>Version 1.11.0</b><br>
+            <ul>
+                <li>New: File picker shows filename first, then parent path (Google style)</li>
+                <li>New: File chips have remove (x) button and fit content width</li>
+                <li>New: Inline copy button on code blocks with syntax highlighting</li>
+                <li>Fixed: Duplicate AI response messages during streaming</li>
+                <li>Changed: Default model is now Opus</li>
+                <li>Removed: Non-functional Steps panel</li>
+            </ul>
             <b>Version 1.10.0</b><br>
             <ul>
                 <li>New: VS Code-style diff view with separate "Before" and "After" panels</li>
