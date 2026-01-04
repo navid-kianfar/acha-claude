@@ -11,6 +11,11 @@ enum class AuthMethod {
     CLAUDE_AI
 }
 
+enum class TranscriptionMode {
+    OS_NATIVE,  // Use macOS/Windows built-in speech recognition
+    WHISPER     // Use OpenAI Whisper (requires installation)
+}
+
 @Service(Service.Level.APP)
 @State(
     name = "AchaClaudeSettings",
@@ -21,17 +26,22 @@ class AchaClaudeSettings : PersistentStateComponent<AchaClaudeSettings.State> {
     data class State(
         var authMethod: AuthMethod = AuthMethod.API_KEY,
         var apiKey: String = "",
+        var oauthAccessToken: String = "",
+        var oauthRefreshToken: String = "",
+        var oauthTokenExpiresAt: Long = 0,
         var selectedModel: String = "claude-sonnet-4-5-20250929",
         var autoAcceptDefault: Boolean = false,
         var extendedThinkingDefault: Boolean = false,
         var shareFileContext: Boolean = true,
         var shareDiagnostics: Boolean = true,
+        var diagnosticSeverityFilter: String = "all", // "all", "error", "warning"
         var maxContextFiles: Int = 10,
         var fontSize: Int = 13,
         var showTokenCount: Boolean = true,
         var thinkingBudgetTokens: Int = 10000,
         var useCliMode: Boolean = true, // CLI mode is now the default
-        var enableCodeCompletion: Boolean = true
+        var enableCodeCompletion: Boolean = true,
+        var transcriptionMode: TranscriptionMode = TranscriptionMode.OS_NATIVE // Default to free OS native
     )
 
     private var myState = State()
@@ -70,6 +80,10 @@ class AchaClaudeSettings : PersistentStateComponent<AchaClaudeSettings.State> {
         get() = myState.shareDiagnostics
         set(value) { myState.shareDiagnostics = value }
 
+    var diagnosticSeverityFilter: String
+        get() = myState.diagnosticSeverityFilter
+        set(value) { myState.diagnosticSeverityFilter = value }
+
     var maxContextFiles: Int
         get() = myState.maxContextFiles
         set(value) { myState.maxContextFiles = value }
@@ -87,12 +101,42 @@ class AchaClaudeSettings : PersistentStateComponent<AchaClaudeSettings.State> {
         set(value) { myState.thinkingBudgetTokens = value }
 
     var useCliMode: Boolean
-        get() = myState.useCliMode
-        set(value) { myState.useCliMode = value }
+        get() {
+            val value = myState.useCliMode
+            com.intellij.openapi.diagnostic.Logger.getInstance(AchaClaudeSettings::class.java)
+                .debug("useCliMode getter: returning $value")
+            return value
+        }
+        set(value) {
+            com.intellij.openapi.diagnostic.Logger.getInstance(AchaClaudeSettings::class.java)
+                .info("useCliMode setter: changing from ${myState.useCliMode} to $value")
+            myState.useCliMode = value
+        }
 
     var enableCodeCompletion: Boolean
         get() = myState.enableCodeCompletion
         set(value) { myState.enableCodeCompletion = value }
+
+    var transcriptionMode: TranscriptionMode
+        get() = myState.transcriptionMode
+        set(value) { myState.transcriptionMode = value }
+
+    var oauthAccessToken: String
+        get() = myState.oauthAccessToken
+        set(value) { myState.oauthAccessToken = value }
+
+    var oauthRefreshToken: String
+        get() = myState.oauthRefreshToken
+        set(value) { myState.oauthRefreshToken = value }
+
+    var oauthTokenExpiresAt: Long
+        get() = myState.oauthTokenExpiresAt
+        set(value) { myState.oauthTokenExpiresAt = value }
+
+    fun isOAuthTokenValid(): Boolean {
+        return oauthAccessToken.isNotBlank() && 
+               System.currentTimeMillis() < oauthTokenExpiresAt - 60000 // 1 minute buffer
+    }
 
     companion object {
         val AVAILABLE_MODELS = listOf(

@@ -42,9 +42,37 @@ class ClaudeApiService(private val project: Project) {
         extendedThinking: Boolean = false,
         onStream: (StreamEvent) -> Unit
     ): Result<Message> = withContext(Dispatchers.IO) {
-        val apiKey = settings.apiKey
-        if (apiKey.isBlank()) {
-            return@withContext Result.failure(Exception("API key not configured. Please set your API key in Settings > Tools > AchaClaude."))
+        // Get authentication token (OAuth or API key)
+        val authToken = when (settings.authMethod) {
+            com.achaclaude.services.AuthMethod.CLAUDE_AI -> {
+                // Check if OAuth token is valid, refresh if needed
+                if (!settings.isOAuthTokenValid() && settings.oauthRefreshToken.isNotBlank()) {
+                    val authService = ClaudeAiAuthService.getInstance(project)
+                    val refreshResult = authService.refreshAccessToken(settings.oauthRefreshToken)
+                    refreshResult.fold(
+                        onSuccess = { tokens ->
+                            settings.oauthAccessToken = tokens.accessToken
+                            settings.oauthRefreshToken = tokens.refreshToken
+                            settings.oauthTokenExpiresAt = System.currentTimeMillis() + (tokens.expiresIn * 1000L)
+                            tokens.accessToken
+                        },
+                        onFailure = { 
+                            return@withContext Result.failure(Exception("OAuth token expired and refresh failed. Please login again."))
+                        }
+                    )
+                } else if (settings.isOAuthTokenValid()) {
+                    settings.oauthAccessToken
+                } else {
+                    return@withContext Result.failure(Exception("OAuth token expired. Please login again in Settings > Tools > AchaClaude."))
+                }
+            }
+            com.achaclaude.services.AuthMethod.API_KEY -> {
+                val apiKey = settings.apiKey
+                if (apiKey.isBlank()) {
+                    return@withContext Result.failure(Exception("API key not configured. Please set your API key in Settings > Tools > AchaClaude."))
+                }
+                apiKey
+            }
         }
 
         val apiMessages = messages.map { msg ->
@@ -91,9 +119,15 @@ class ClaudeApiService(private val project: Project) {
             }
         }
 
+        // Use appropriate auth header based on auth method
+        val authHeader = when (settings.authMethod) {
+            com.achaclaude.services.AuthMethod.CLAUDE_AI -> "Authorization" to "Bearer $authToken"
+            com.achaclaude.services.AuthMethod.API_KEY -> "x-api-key" to authToken
+        }
+
         val request = Request.Builder()
             .url("https://api.anthropic.com/v1/messages")
-            .header("x-api-key", apiKey)
+            .header(authHeader.first, authHeader.second)
             .header("anthropic-version", "2023-06-01")
             .header("content-type", "application/json")
             .post(requestBody.toString().toRequestBody("application/json".toMediaType()))

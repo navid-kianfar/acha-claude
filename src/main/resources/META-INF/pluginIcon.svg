@@ -1,0 +1,23 @@
+<svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Claude AI official logo - stylized sunburst/star pattern (40x40 for Plugins dialog) -->
+  <g fill="#D97757">
+    <!-- Center circle -->
+    <circle cx="20" cy="20" r="6"/>
+    <!-- Rays extending outward - top -->
+    <path d="M20 2L22.5 9L20 10.5L17.5 9L20 2Z"/>
+    <!-- Rays extending outward - bottom -->
+    <path d="M20 38L22.5 31L20 29.5L17.5 31L20 38Z"/>
+    <!-- Rays extending outward - left -->
+    <path d="M2 20L9 17.5L10.5 20L9 22.5L2 20Z"/>
+    <!-- Rays extending outward - right -->
+    <path d="M38 20L31 17.5L29.5 20L31 22.5L38 20Z"/>
+    <!-- Diagonal rays - top-left -->
+    <path d="M5.5 5.5L11 12L10 13.5L8.5 12.5L5.5 5.5Z"/>
+    <!-- Diagonal rays - bottom-right -->
+    <path d="M34.5 34.5L29 28L30 26.5L31.5 27.5L34.5 34.5Z"/>
+    <!-- Diagonal rays - top-right -->
+    <path d="M34.5 5.5L28 11L26.5 10L27.5 8.5L34.5 5.5Z"/>
+    <!-- Diagonal rays - bottom-left -->
+    <path d="M5.5 34.5L12 29L13.5 30L12.5 31.5L5.5 34.5Z"/>
+  </g>
+</svg>

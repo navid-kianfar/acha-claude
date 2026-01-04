@@ -139,28 +139,35 @@ class ClaudeCompletionProvider : CompletionProvider<CompletionParameters>() {
 
                 try {
                     val settings = service<AchaClaudeSettings>()
+                    val useCliMode = settings.state.useCliMode
                     val response = runBlocking {
-                        if (settings.state.useCliMode) {
+                        if (useCliMode) {
+                            // CLI mode is enabled - MUST use CLI only, never fall back to API
                             val cliService = project.service<ClaudeCliService>()
                             if (cliService.isCliAvailable()) {
                                 val result = cliService.sendMessage(prompt, null) { }
                                 result.getOrNull()?.content ?: ""
                             } else {
+                                // CLI mode enabled but CLI not available - return empty, don't use API
                                 ""
                             }
-                        } else if (settings.state.apiKey.isNotEmpty()) {
-                            val apiService = project.service<ClaudeApiService>()
-                            var responseText = ""
-                            val messages = listOf(com.achaclaude.models.Message(
-                                role = com.achaclaude.models.MessageRole.USER,
-                                content = prompt
-                            ))
-                            val result = apiService.sendMessage(messages, null, false) { event ->
-                                event.delta?.text?.let { responseText += it }
-                            }
-                            if (result.isSuccess) responseText else ""
                         } else {
-                            ""
+                            // CLI mode is disabled - use API if available
+                            if (settings.state.apiKey.isNotEmpty() || 
+                                (settings.authMethod == com.achaclaude.services.AuthMethod.CLAUDE_AI && settings.isOAuthTokenValid())) {
+                                val apiService = project.service<ClaudeApiService>()
+                                var responseText = ""
+                                val messages = listOf(com.achaclaude.models.Message(
+                                    role = com.achaclaude.models.MessageRole.USER,
+                                    content = prompt
+                                ))
+                                val result = apiService.sendMessage(messages, null, false) { event ->
+                                    event.delta?.text?.let { responseText += it }
+                                }
+                                if (result.isSuccess) responseText else ""
+                            } else {
+                                ""
+                            }
                         }
                     }
 

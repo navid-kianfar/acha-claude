@@ -80,63 +80,93 @@ class ClaudeMainPanel(
 
     private var isProcessing = false
     private var currentJob: Job? = null
+    private var isStreaming = false  // Track if we're actively streaming a response
     
     init {
-        border = JBUI.Borders.empty()
-        background = JBColor.background()
+        try {
+            border = JBUI.Borders.empty()
+            background = JBColor.background()
 
-        // Initialize message list with callbacks
-        messageListPanel = MessageListPanel(
-            project = project,
-            onRetry = { retryLastMessage() },
-            onFeedback = { positive -> handleFeedback(positive) },
-            onUndo = { message -> undoChanges(message) }
-        )
+            // Set a minimum size to ensure the panel is visible
+            minimumSize = java.awt.Dimension(300, 400)
+            preferredSize = java.awt.Dimension(400, 600)
 
-        chatInputPanel = ChatInputPanel(project, onModelChange = { model ->
-            val modelId = when (model) {
-                "Sonnet" -> "claude-sonnet-4-5-20250929"
-                "Opus" -> "claude-3-5-opus-20241022"
-                "Haiku" -> "claude-3-5-haiku-20241022"
-                else -> "claude-sonnet-4-5-20250929"
-            }
-            settings.selectedModel = modelId
-        }) { message ->
-            sendMessage(message)
-        }
-        chatInputPanel.onStop = { stopGeneration() }
+            // Initialize message list with callbacks
+            messageListPanel = MessageListPanel(
+                project = project,
+                onRetry = { retryLastMessage() },
+                onFeedback = { positive -> handleFeedback(positive) },
+                onUndo = { message -> undoChanges(message) }
+            )
 
-        // Setup chat title button click to show history dropdown
-        chatTitleButton.addActionListener { showConversationHistoryDropdown() }
+            chatInputPanel = ChatInputPanel(
+                project = project,
+                onModelChange = { model ->
+                    val modelId = when (model) {
+                        "Sonnet" -> "claude-sonnet-4-5-20250929"
+                        "Opus" -> "claude-3-5-opus-20241022"
+                        "Haiku" -> "claude-3-5-haiku-20241022"
+                        else -> "claude-sonnet-4-5-20250929"
+                    }
+                    settings.selectedModel = modelId
+                },
+                onVoiceError = { errorMessage, installCommand ->
+                    // Display voice error in message list with copy button for install command
+                    showVoiceRecordingError(errorMessage, installCommand)
+                },
+                onSend = { message ->
+                    sendMessage(message)
+                }
+            )
+            chatInputPanel.onStop = { stopGeneration() }
 
-        conversationListener = object : ConversationService.ConversationListener {
-            override fun onMessageAdded(conversation: com.achaclaude.models.Conversation, message: com.achaclaude.models.Message) {
-                if (conversation.id == this@ClaudeMainPanel.conversation.id) {
-                    ApplicationManager.getApplication().invokeLater {
-                        messageListPanel.addMessage(message)
-                        syncContextUsage()
+            // Setup chat title button click to show history dropdown
+            chatTitleButton.addActionListener { showConversationHistoryDropdown() }
+
+            conversationListener = object : ConversationService.ConversationListener {
+                override fun onMessageAdded(conversation: com.achaclaude.models.Conversation, message: com.achaclaude.models.Message) {
+                    if (conversation.id == this@ClaudeMainPanel.conversation.id) {
+                        ApplicationManager.getApplication().invokeLater {
+                            // Don't add assistant messages through listener during streaming -
+                            // they are already displayed via the streaming bubble
+                            if (message.role == MessageRole.ASSISTANT && isStreaming) {
+                                // Just update context usage, message is already shown via streaming
+                                syncContextUsage()
+                            } else {
+                                messageListPanel.addMessage(message)
+                                syncContextUsage()
+                            }
+                        }
+                    }
+                }
+
+                override fun onConversationCleared(conversation: com.achaclaude.models.Conversation) {
+                    if (conversation.id == this@ClaudeMainPanel.conversation.id) {
+                        ApplicationManager.getApplication().invokeLater {
+                            messageListPanel.clearMessages()
+                            syncContextUsage()
+                        }
                     }
                 }
             }
 
-            override fun onConversationCleared(conversation: com.achaclaude.models.Conversation) {
-                if (conversation.id == this@ClaudeMainPanel.conversation.id) {
-                    ApplicationManager.getApplication().invokeLater {
-                        messageListPanel.clearMessages()
-                        syncContextUsage()
-                    }
-                }
-            }
-        }
-        
-        setupUI()
-        setupListeners()
-        loadConversation()
-        syncModelComboBox()
-        syncContextUsage()
+            setupUI()
+            setupListeners()
+            loadConversation()
+            syncModelComboBox()
+            syncContextUsage()
 
-        // Update mode indicator asynchronously to avoid blocking EDT
-        updateModeIndicatorAsync()
+            // Update mode indicator asynchronously to avoid blocking EDT
+            updateModeIndicatorAsync()
+
+            // Log successful initialization
+            com.intellij.openapi.diagnostic.Logger.getInstance(ClaudeMainPanel::class.java)
+                .info("ClaudeMainPanel initialized successfully for conversation: ${conversation.id}")
+        } catch (e: Exception) {
+            com.intellij.openapi.diagnostic.Logger.getInstance(ClaudeMainPanel::class.java)
+                .error("Failed to initialize ClaudeMainPanel", e)
+            throw e
+        }
     }
 
     private fun syncContextUsage() {
@@ -157,15 +187,8 @@ class ClaudeMainPanel(
             isOpaque = false
             background = JBColor.background()
 
-            // Message list in scroll pane
-            val scrollPane = JBScrollPane(
-                messageListPanel,
-                ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
-                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
-            ).apply {
-                border = JBUI.Borders.empty()
-            }
-            add(scrollPane, BorderLayout.CENTER)
+            // Message list panel (already has its own scroll pane internally)
+            add(messageListPanel, BorderLayout.CENTER)
 
             // Bottom area with controls and input
             add(chatInputPanel, BorderLayout.SOUTH)
@@ -191,10 +214,11 @@ class ClaudeMainPanel(
         modeLabel.toolTipText = "Checking configuration..."
 
         scope.launch(Dispatchers.IO) {
-            val useApi = settings.apiKey.isNotBlank()
             val useCliMode = settings.state.useCliMode
             val cliAvailable = cliService.isCliAvailable()
             val cliLoggedIn = if (cliAvailable && useCliMode) cliService.isCliLoggedIn() else false
+            // Only use API if CLI mode is disabled AND API key exists
+            val useApi = !useCliMode && settings.apiKey.isNotBlank()
 
             withContext(Dispatchers.Main) {
                 updateModeIndicatorUI(useApi, useCliMode, cliAvailable, cliLoggedIn)
@@ -301,7 +325,18 @@ class ClaudeMainPanel(
     }
 
     private fun deleteConversation(conv: Conversation) {
+        // First, close the tab if it exists
+        val toolWindow = com.intellij.openapi.wm.ToolWindowManager.getInstance(project)
+            .getToolWindow("AchaClaude")
+        toolWindow?.contentManager?.contents?.find {
+            (it.component as? ClaudeMainPanel)?.conversationId == conv.id
+        }?.let { content ->
+            toolWindow.contentManager.removeContent(content, true)
+        }
+
+        // Then delete from service
         conversationService.deleteConversation(conv.id)
+
         // If deleted conversation was current, switch to another
         if (conversation.id == conv.id) {
             val remaining = conversationService.getAllConversations()
@@ -410,18 +445,27 @@ class ClaudeMainPanel(
                     val index = conversationList.locationToIndex(e.point)
                     if (index != -1) {
                         val cellBounds = conversationList.getCellBounds(index, index)
-                        
-                        // Check if click is on delete button (right side)
-                        val deleteButtonX = cellBounds.x + cellBounds.width - 30
-                        if (e.x > deleteButtonX) {
-                            val selected = listModel.getElementAt(index)
-                            popup.cancel()
-                            deleteConversation(selected)
+                        val selected = listModel.getElementAt(index)
+
+                        // Button area is on the right side (~60px for two icons)
+                        val buttonsAreaStart = cellBounds.x + cellBounds.width - 60
+
+                        if (e.x > buttonsAreaStart) {
+                            // Check which button was clicked
+                            val deleteButtonX = cellBounds.x + cellBounds.width - 30
+                            if (e.x > deleteButtonX) {
+                                // Delete button clicked
+                                popup.cancel()
+                                deleteConversation(selected)
+                            } else {
+                                // Close tab button clicked (just close the tab, don't delete)
+                                popup.cancel()
+                                closeConversationTab(selected)
+                            }
                             return
                         }
-                        
+
                         // Otherwise open in new tab
-                        val selected = listModel.getElementAt(index)
                         popup.cancel()
                         openConversationInTab(selected)
                     }
@@ -429,14 +473,32 @@ class ClaudeMainPanel(
             }
         })
 
-        popup.showUnderneathOf(chatTitleButton)
+        // Show popup in the center of the tool window panel, not under chatTitleButton
+        // because chatTitleButton may not be visible or properly positioned
+        popup.showInCenterOf(this)
     }
 
     private fun openConversationInTab(conv: Conversation) {
         val toolWindow = com.intellij.openapi.wm.ToolWindowManager.getInstance(project)
             .getToolWindow("AchaClaude") ?: return
-        
+
         ClaudeToolWindowFactory.addChatTab(project, toolWindow, conv, true)
+    }
+
+    /**
+     * Close a conversation tab without deleting the conversation
+     */
+    private fun closeConversationTab(conv: Conversation) {
+        val toolWindow = com.intellij.openapi.wm.ToolWindowManager.getInstance(project)
+            .getToolWindow("AchaClaude") ?: return
+
+        val contentToClose = toolWindow.contentManager.contents.find {
+            (it.component as? ClaudeMainPanel)?.conversationId == conv.id
+        }
+
+        if (contentToClose != null) {
+            toolWindow.contentManager.removeContent(contentToClose, true)
+        }
     }
     /**
      * Custom cell renderer for conversation list in dropdown
@@ -490,14 +552,26 @@ class ClaudeMainPanel(
                 }
                 add(textPanel, BorderLayout.CENTER)
 
-                // Right side: Delete button (only show when selected/hovered)
+                // Right side: Close (X) and Delete buttons (only show when selected/hovered)
                 if (isSelected) {
-                    val deleteIcon = JLabel(AllIcons.Actions.GC).apply {
-                        toolTipText = "Delete conversation"
-                        horizontalAlignment = SwingConstants.RIGHT
-                        border = JBUI.Borders.emptyLeft(8)
+                    val buttonsPanel = JPanel(FlowLayout(FlowLayout.RIGHT, 4, 0)).apply {
+                        isOpaque = false
+
+                        // Close tab button (just closes the tab, doesn't delete)
+                        val closeIcon = JLabel(AllIcons.Actions.Close).apply {
+                            toolTipText = "Close tab"
+                            cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+                        }
+                        add(closeIcon)
+
+                        // Delete conversation button
+                        val deleteIcon = JLabel(AllIcons.Actions.GC).apply {
+                            toolTipText = "Delete conversation"
+                            cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+                        }
+                        add(deleteIcon)
                     }
-                    add(deleteIcon, BorderLayout.EAST)
+                    add(buttonsPanel, BorderLayout.EAST)
                 }
 
                 // Current conversation indicator (always show if it's the current conversation)
@@ -533,11 +607,16 @@ class ClaudeMainPanel(
 
         // Show typing indicator
         messageListPanel.showTypingIndicator()
+        isStreaming = true  // Mark that we're starting to stream
 
         currentJob = scope.launch {
             try {
+                // Read settings once at the start to avoid race conditions
                 val useCliMode = settings.state.useCliMode
-                val useApi = settings.apiKey.isNotBlank() && !useCliMode
+
+                // Log the mode being used for debugging
+                val logger = com.intellij.openapi.diagnostic.Logger.getInstance(ClaudeMainPanel::class.java)
+                logger.info("sendMessage: useCliMode=$useCliMode")
 
                 // Build context
                 val contextPrompt = if (settings.shareFileContext) {
@@ -553,52 +632,91 @@ class ClaudeMainPanel(
                     }
                 }
 
-                val result = if (useApi) {
-                    // Use API
-                    apiService.sendMessage(
-                        messages = conversation.messages,
-                        systemPrompt = systemPrompt,
-                        extendedThinking = settings.extendedThinkingDefault
-                    ) { event ->
-                        ApplicationManager.getApplication().invokeLater {
-                            event.delta?.text?.let { text ->
+                val result = if (useCliMode) {
+                    // CLI mode is enabled - MUST use CLI only, NEVER fall back to API
+                    logger.info("Using CLI mode")
+                    val cliAvailable = cliService.isCliAvailable()
+                    logger.info("CLI available: $cliAvailable, path: ${cliService.getCliPath()}")
+
+                    if (!cliAvailable) {
+                        Result.failure(Exception(
+                            "Claude CLI mode is enabled but CLI is not available. " +
+                            "Please install Claude CLI from https://claude.com/claude-code " +
+                            "or disable CLI mode and configure an API key in Settings > Tools > AchaClaude."
+                        ))
+                    } else {
+                        // Use CLI - do NOT fall back to API even on error
+                        cliService.sendMessageInConversation(
+                            messages = conversation.messages,
+                            systemPrompt = systemPrompt
+                        ) { text ->
+                            ApplicationManager.getApplication().invokeLater {
                                 messageListPanel.appendToLastMessage(text)
-                            }
-                            event.delta?.thinking?.let { thinking ->
-                                messageListPanel.appendThinkingToLastMessage(thinking)
                             }
                         }
                     }
                 } else {
-                    // Use CLI
-                    cliService.sendMessageInConversation(
-                        messages = conversation.messages,
-                        systemPrompt = systemPrompt
-                    ) { text ->
-                        ApplicationManager.getApplication().invokeLater {
-                            messageListPanel.appendToLastMessage(text)
+                    // CLI mode is disabled - use API if available
+                    logger.info("Using API mode")
+                    val apiKey = settings.apiKey
+                    val oauthToken = if (settings.authMethod == com.achaclaude.services.AuthMethod.CLAUDE_AI && settings.isOAuthTokenValid()) {
+                        settings.oauthAccessToken
+                    } else null
+
+                    logger.info("API key present: ${apiKey.isNotBlank()}, OAuth token present: ${oauthToken != null}")
+
+                    if (apiKey.isBlank() && oauthToken == null) {
+                        Result.failure(Exception(
+                            "API key or OAuth token not configured. " +
+                            "Please configure authentication in Settings > Tools > AchaClaude " +
+                            "or enable CLI mode."
+                        ))
+                    } else {
+                        // Use API
+                        apiService.sendMessage(
+                            messages = conversation.messages,
+                            systemPrompt = systemPrompt,
+                            extendedThinking = settings.extendedThinkingDefault
+                        ) { event ->
+                            ApplicationManager.getApplication().invokeLater {
+                                event.delta?.text?.let { text ->
+                                    messageListPanel.appendToLastMessage(text)
+                                }
+                                event.delta?.thinking?.let { thinking ->
+                                    messageListPanel.appendThinkingToLastMessage(thinking)
+                                }
+                            }
                         }
                     }
                 }
 
+                // Log the result
+                logger.info("=== MESSAGE RESULT ===")
                 result.fold(
                     onSuccess = { response ->
+                        logger.info("SUCCESS: Response content length: ${response.content.length}")
+                        logger.info("SUCCESS: Response preview: ${response.content.take(200)}")
                         ApplicationManager.getApplication().invokeLater {
                             messageListPanel.hideTypingIndicator()
+                            // Save response to conversation history
+                            // Note: listener won't show it again since isStreaming is still true
                             conversationService.addMessage(conversation.id, response)
                             syncContextUsage()
                             // Ensure processing state is reset
                             isProcessing = false
+                            isStreaming = false
                             currentJob = null
                             chatInputPanel.setProcessing(false)
                         }
                     },
                     onFailure = { error ->
+                        logger.error("FAILURE: ${error.message}", error)
                         ApplicationManager.getApplication().invokeLater {
                             messageListPanel.hideTypingIndicator()
                             showError(error.message ?: "Unknown error occurred")
                             // Ensure processing state is reset
                             isProcessing = false
+                            isStreaming = false
                             currentJob = null
                             chatInputPanel.setProcessing(false)
                         }
@@ -607,6 +725,7 @@ class ClaudeMainPanel(
             } catch (e: CancellationException) {
                 ApplicationManager.getApplication().invokeLater {
                     messageListPanel.hideTypingIndicator()
+                    isStreaming = false  // Reset before adding message so listener shows it
                     messageListPanel.addMessage(Message(
                         role = MessageRole.ASSISTANT,
                         content = "*Generation stopped*"
@@ -622,6 +741,7 @@ class ClaudeMainPanel(
                     showError(e.message ?: "Unknown error occurred")
                     // Ensure processing state is reset
                     isProcessing = false
+                    isStreaming = false
                     currentJob = null
                     chatInputPanel.setProcessing(false)
                 }
@@ -633,6 +753,7 @@ class ClaudeMainPanel(
         currentJob?.cancel()
         cliService.stopCurrentProcess()
         isProcessing = false
+        isStreaming = false
         chatInputPanel.setProcessing(false)
     }
 
@@ -642,6 +763,27 @@ class ClaudeMainPanel(
             content = "**Error:** $message"
         )
         messageListPanel.addMessage(errorMessage)
+    }
+
+    /**
+     * Show voice recording error in message list with copyable install command
+     */
+    private fun showVoiceRecordingError(errorMessage: String, installCommand: String?) {
+        val content = buildString {
+            append("**Voice Recording Error:** $errorMessage\n\n")
+            if (installCommand != null) {
+                append("To install the required tool, run:\n")
+                append("```\n")
+                append(installCommand)
+                append("\n```\n")
+                append("*Click the copy button on the code block above to copy the install command.*")
+            }
+        }
+        val voiceErrorMessage = Message(
+            role = MessageRole.ASSISTANT,
+            content = content
+        )
+        messageListPanel.addMessage(voiceErrorMessage)
     }
 
     private fun retryLastMessage() {

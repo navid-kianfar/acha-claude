@@ -1,5 +1,17 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect width="16" height="16" rx="3" fill="#D97757"/>
-  <path d="M8 3C5.24 3 3 5.24 3 8C3 10.76 5.24 13 8 13C10.76 13 13 10.76 13 8C13 5.24 10.76 3 8 3ZM8 11.5C6.07 11.5 4.5 9.93 4.5 8C4.5 6.07 6.07 4.5 8 4.5C9.93 4.5 11.5 6.07 11.5 8C11.5 9.93 9.93 11.5 8 11.5Z" fill="white"/>
-  <circle cx="8" cy="8" r="2" fill="white"/>
+  <!-- Claude AI official logo - stylized sunburst/star pattern -->
+  <g fill="#D97757">
+    <!-- Center circle -->
+    <circle cx="8" cy="8" r="2.5"/>
+    <!-- Rays extending outward -->
+    <path d="M8 0.5L9 3.5L8 4L7 3.5L8 0.5Z"/>
+    <path d="M8 15.5L9 12.5L8 12L7 12.5L8 15.5Z"/>
+    <path d="M0.5 8L3.5 7L4 8L3.5 9L0.5 8Z"/>
+    <path d="M15.5 8L12.5 7L12 8L12.5 9L15.5 8Z"/>
+    <!-- Diagonal rays -->
+    <path d="M2.1 2.1L4.2 4.8L4 5.2L3.5 5L2.1 2.1Z"/>
+    <path d="M13.9 13.9L11.8 11.2L12 10.8L12.5 11L13.9 13.9Z"/>
+    <path d="M13.9 2.1L11.2 4.2L10.8 4L11 3.5L13.9 2.1Z"/>
+    <path d="M2.1 13.9L4.8 11.8L5.2 12L5 12.5L2.1 13.9Z"/>
+  </g>
 </svg>

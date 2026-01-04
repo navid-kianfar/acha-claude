@@ -244,10 +244,10 @@ class ClaudeCliService(private val project: Project) {
                 .directory(File(projectPath))
                 .redirectErrorStream(false)
 
-            // Set environment for better output and security
+            // Set environment for better output
+            // IMPORTANT: Do NOT change HOME - CLI needs access to ~/.claude for auth credentials
             processBuilder.environment()["TERM"] = "dumb"
             processBuilder.environment()["NO_COLOR"] = "1"
-            processBuilder.environment()["HOME"] = projectPath  // Restrict home to project
 
             val process = processBuilder.start()
             currentProcess = process
@@ -259,7 +259,7 @@ class ClaudeCliService(private val project: Project) {
             val errorBuilder = StringBuilder()
 
             // Read stdout and stderr in separate threads to avoid blocking
-            val stdoutReader = BufferedReader(InputStreamReader(process.inputStream))
+            val stdoutStream = process.inputStream
             val stderrReader = BufferedReader(InputStreamReader(process.errorStream))
 
             // Start a thread to read stderr
@@ -276,13 +276,33 @@ class ClaudeCliService(private val project: Project) {
             }
             stderrThread.start()
 
-            // Stream stdout
-            var line: String?
-            while (stdoutReader.readLine().also { line = it } != null) {
-                val text = line ?: continue
-                responseBuilder.append(text).append("\n")
-                logger.debug("CLI stdout: $text")
-                onStream(text + "\n")
+            // Stream stdout character by character for better real-time updates
+            // Buffer to accumulate characters before streaming
+            val streamBuffer = StringBuilder()
+            var lastStreamTime = System.currentTimeMillis()
+            val streamIntervalMs = 50L  // Stream every 50ms or on newline
+
+            var byte: Int
+            while (stdoutStream.read().also { byte = it } != -1) {
+                val char = byte.toChar()
+                responseBuilder.append(char)
+                streamBuffer.append(char)
+
+                val now = System.currentTimeMillis()
+                // Stream on newline, punctuation, or time threshold
+                if (char == '\n' || char == '.' || char == '!' || char == '?' ||
+                    (now - lastStreamTime >= streamIntervalMs && streamBuffer.isNotEmpty())) {
+                    val chunk = streamBuffer.toString()
+                    logger.debug("CLI streaming chunk: ${chunk.take(50)}")
+                    onStream(chunk)
+                    streamBuffer.clear()
+                    lastStreamTime = now
+                }
+            }
+
+            // Flush any remaining content
+            if (streamBuffer.isNotEmpty()) {
+                onStream(streamBuffer.toString())
             }
 
             // Wait for stderr thread
@@ -298,11 +318,35 @@ class ClaudeCliService(private val project: Project) {
             }
 
             val exitCode = process.exitValue()
-            logger.info("CLI exited with code: $exitCode, response length: ${responseBuilder.length}")
+            val responseText = responseBuilder.toString().trim()
+            val errorText = errorBuilder.toString().trim()
 
-            if (exitCode != 0 && responseBuilder.isEmpty()) {
-                val rawError = errorBuilder.toString().ifEmpty { "CLI exited with code $exitCode" }
-                
+            // Comprehensive logging for debugging
+            logger.info("=== CLI EXECUTION COMPLETE ===")
+            logger.info("CLI exit code: $exitCode")
+            logger.info("CLI response length: ${responseText.length} chars")
+            logger.info("CLI response preview: ${responseText.take(300)}")
+            logger.info("CLI stderr length: ${errorText.length} chars")
+            if (errorText.isNotEmpty()) {
+                logger.info("CLI stderr: ${errorText.take(300)}")
+            }
+
+            // IMPORTANT: If we have ANY response text, return it as success
+            // The CLI may return non-zero exit code but still have valid response
+            if (responseText.isNotEmpty()) {
+                logger.info("CLI SUCCESS: Returning response of ${responseText.length} chars")
+                return@withContext Result.success(
+                    Message(
+                        role = MessageRole.ASSISTANT,
+                        content = responseText
+                    )
+                )
+            }
+
+            // Only treat as error if no response AND non-zero exit
+            if (exitCode != 0) {
+                val rawError = errorText.ifEmpty { "CLI exited with code $exitCode" }
+
                 // Parse common CLI errors for better UX
                 val errorMsg = when {
                     rawError.contains("rate limit", ignoreCase = true) || rawError.contains("429") ->
@@ -313,15 +357,17 @@ class ClaudeCliService(private val project: Project) {
                         "Claude Code authentication error. Please run 'claude login' in your terminal."
                     else -> rawError
                 }
-                
-                logger.error("CLI error: $rawError")
+
+                logger.error("CLI FAILURE: No response and exit code $exitCode. Error: $rawError")
                 return@withContext Result.failure(Exception(errorMsg))
             }
 
+            // Exit code 0 but empty response (rare case)
+            logger.warn("CLI returned empty response with exit code 0")
             Result.success(
                 Message(
                     role = MessageRole.ASSISTANT,
-                    content = responseBuilder.toString().trim()
+                    content = "(No response from Claude CLI)"
                 )
             )
         } catch (e: Exception) {

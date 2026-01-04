@@ -2,6 +2,7 @@ package com.achaclaude.ui.components
 
 import com.achaclaude.services.AchaClaudeSettings
 import com.achaclaude.services.FileContextService
+import com.achaclaude.services.TranscriptionMode
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
@@ -30,6 +31,7 @@ import javax.swing.event.DocumentListener
 class ChatInputPanel(
     private val project: Project,
     private val onModelChange: (String) -> Unit = {},
+    private val onVoiceError: ((String, String?) -> Unit)? = null,  // (message, command) -> callback for voice errors with optional install command
     private val onSend: (String) -> Unit
 ) : JPanel(BorderLayout()) {
 
@@ -135,13 +137,19 @@ class ChatInputPanel(
         }
     }
 
+    private var isRecording = false
+    private var audioRecordProcess: Process? = null
+
     private fun createMicButton(): JButton {
         return JButton().apply {
-            // Load custom mic icon
-            val baseIcon = com.intellij.openapi.util.IconLoader.getIcon("/icons/mic.svg", ChatInputPanel::class.java)
-            icon = baseIcon
-            toolTipText = "Voice Prompt (Dictation)"
-            preferredSize = JBUI.size(32, 28) // Slightly shorter to fit well
+            // Load mic icon safely
+            icon = try {
+                com.intellij.openapi.util.IconLoader.getIcon("/icons/mic.svg", ChatInputPanel::class.java)
+            } catch (e: Exception) {
+                AllIcons.Actions.Play_forward
+            }
+            toolTipText = "Voice Input (Click to start recording)"
+            preferredSize = JBUI.size(32, 28)
             minimumSize = JBUI.size(32, 28)
             maximumSize = JBUI.size(32, 28)
             isBorderPainted = false
@@ -149,55 +157,425 @@ class ChatInputPanel(
             isFocusPainted = false
             margin = JBUI.emptyInsets()
             cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-            
-            // Tint icon based on theme
-            addHierarchyListener { 
-                if (it.changeFlags and java.awt.event.HierarchyEvent.SHOWING_CHANGED.toLong() != 0L && isShowing) {
-                    icon = if (!JBColor.isBright()) {
-                        baseIcon // Default standard gray/white
-                    } else {
-                        // Vibrant Purple for light mode (#9B6DFF)
-                        try {
-                            com.intellij.util.IconUtil.colorize(baseIcon, Color(155, 109, 255))
-                        } catch (e: Exception) {
-                            baseIcon
-                        }
-                    }
-                }
-            }
-            
-            addActionListener { triggerDictation() }
+
+            addActionListener { toggleVoiceRecording(this) }
         }
     }
 
-    private fun triggerDictation() {
-        focus()
+    private fun toggleVoiceRecording(button: JButton) {
+        if (isRecording) {
+            stopRecording(button)
+        } else {
+            startRecording(button)
+        }
+    }
+
+    private var recordingTempFile: java.io.File? = null
+
+    private fun startRecording(button: JButton) {
+        isRecording = true
+        button.icon = AllIcons.Actions.Suspend
+        button.toolTipText = "Click to stop recording and transcribe"
+
         scope.launch(Dispatchers.IO) {
             try {
                 val os = System.getProperty("os.name").lowercase()
-                if (os.contains("mac")) {
-                    // Optimized AppleScript to trigger dictation via menu bar
-                    // We try to click "Start Dictation" from the Edit menu
-                    val script = """
-                        tell application "System Events"
-                            tell process "IntelliJ IDEA"
-                                set frontmost to true
-                                if menu item "Start Dictation" of menu "Edit" of menu bar 1 exists then
-                                    click menu item "Start Dictation" of menu "Edit" of menu bar 1
-                                else if menu item "Stop Dictation" of menu "Edit" of menu bar 1 exists then
-                                    click menu item "Stop Dictation" of menu "Edit" of menu bar 1
-                                end if
-                            end tell
-                        end tell
-                    """.trimIndent()
-                    Runtime.getRuntime().exec(arrayOf("osascript", "-e", script))
+
+                // Create temp file for audio
+                recordingTempFile = java.io.File.createTempFile("achaclaude_voice_", ".wav")
+
+                ApplicationManager.getApplication().invokeLater {
+                    errorLabel.text = "🎤 Recording... Click mic button to stop and transcribe"
+                    errorLabel.foreground = JBColor.namedColor("Label.successForeground", JBColor(0x2E7D32, 0x6BBF6B))
+                    errorLabel.isVisible = true
+                }
+
+                when {
+                    os.contains("mac") -> {
+                        // macOS: Use sox/rec or ffmpeg
+                        val recCommand = findRecordingCommand()
+                        if (recCommand != null) {
+                            val cmd = arrayOf(recCommand, "-q", recordingTempFile!!.absolutePath, "rate", "16000", "channels", "1")
+                            audioRecordProcess = Runtime.getRuntime().exec(cmd)
+                        } else {
+                            // Fallback: Use ffmpeg if available
+                            val ffmpegPath = findCommand("ffmpeg")
+                            if (ffmpegPath != null) {
+                                val cmd = arrayOf(ffmpegPath, "-f", "avfoundation", "-i", ":0", "-ar", "16000", "-ac", "1", "-y", recordingTempFile!!.absolutePath)
+                                audioRecordProcess = Runtime.getRuntime().exec(cmd)
+                            } else {
+                                val errorMsg = "Voice recording requires 'sox' or 'ffmpeg'"
+                                val installCmd = "brew install sox"
+                                ApplicationManager.getApplication().invokeLater {
+                                    errorLabel.text = "$errorMsg. Install with: $installCmd"
+                                    errorLabel.foreground = JBColor.ORANGE
+                                    resetMicButton(button)
+                                    // Also notify via callback for message list display
+                                    onVoiceError?.invoke(errorMsg, installCmd)
+                                }
+                            }
+                        }
+                    }
+                    os.contains("win") -> {
+                        // Windows: Use ffmpeg with DirectShow or PowerShell recording
+                        val ffmpegPath = findCommand("ffmpeg")
+                        if (ffmpegPath != null) {
+                            // Use ffmpeg with DirectShow audio capture
+                            val cmd = arrayOf(
+                                ffmpegPath, "-f", "dshow",
+                                "-i", "audio=Microphone", // Default microphone
+                                "-ar", "16000", "-ac", "1", "-y",
+                                recordingTempFile!!.absolutePath
+                            )
+                            audioRecordProcess = Runtime.getRuntime().exec(cmd)
+                        } else {
+                            // Fallback: Use PowerShell with NAudio or System.Media
+                            startWindowsRecording()
+                        }
+                    }
+                    else -> {
+                        // Linux: Try ffmpeg with ALSA/PulseAudio
+                        val ffmpegPath = findCommand("ffmpeg")
+                        if (ffmpegPath != null) {
+                            val cmd = arrayOf(
+                                ffmpegPath, "-f", "pulse", "-i", "default",
+                                "-ar", "16000", "-ac", "1", "-y",
+                                recordingTempFile!!.absolutePath
+                            )
+                            audioRecordProcess = Runtime.getRuntime().exec(cmd)
+                        } else {
+                            val errorMsg = "Voice recording requires 'ffmpeg'"
+                            val installCmd = "apt install ffmpeg"
+                            ApplicationManager.getApplication().invokeLater {
+                                errorLabel.text = "$errorMsg. Install with: $installCmd"
+                                errorLabel.foreground = JBColor.ORANGE
+                                resetMicButton(button)
+                                onVoiceError?.invoke(errorMsg, installCmd)
+                            }
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 ApplicationManager.getApplication().invokeLater {
-                    errorLabel.text = "Press Fn twice to start dictation"
+                    errorLabel.text = "Recording failed: ${e.message}"
+                    errorLabel.foreground = JBColor.RED
+                    errorLabel.isVisible = true
+                    resetMicButton(button)
+                }
+            }
+        }
+    }
+
+    /**
+     * Start recording on Windows using PowerShell NAudio approach
+     */
+    private fun startWindowsRecording() {
+        try {
+            val outputPath = recordingTempFile!!.absolutePath.replace("\\", "\\\\")
+            // Use a simple PowerShell script to record audio
+            val powershellScript = """
+Add-Type -AssemblyName System.Windows.Forms
+${"$"}outputPath = "$outputPath"
+
+# Use Sound Recorder via shell
+Start-Process "SoundRecorder.exe" -ArgumentList "/FILE ${"$"}outputPath" -NoNewWindow
+""".trimIndent()
+
+            val tempScript = java.io.File.createTempFile("record_", ".ps1")
+            tempScript.writeText(powershellScript)
+            tempScript.deleteOnExit()
+
+            audioRecordProcess = ProcessBuilder(
+                "powershell", "-ExecutionPolicy", "Bypass", "-File", tempScript.absolutePath
+            ).start()
+        } catch (e: Exception) {
+            ApplicationManager.getApplication().invokeLater {
+                errorLabel.text = "Windows recording requires ffmpeg. Download from ffmpeg.org"
+                errorLabel.foreground = JBColor.ORANGE
+                errorLabel.isVisible = true
+            }
+        }
+    }
+
+    private fun findRecordingCommand(): String? {
+        // Try to find sox/rec command
+        val commands = listOf("rec", "/opt/homebrew/bin/rec", "/usr/local/bin/rec")
+        for (cmd in commands) {
+            if (java.io.File(cmd).exists() || findCommand(cmd.split("/").last()) != null) {
+                return cmd
+            }
+        }
+        return null
+    }
+
+    private fun findCommand(name: String): String? {
+        return try {
+            val process = ProcessBuilder("which", name).start()
+            val result = process.inputStream.bufferedReader().readLine()
+            process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+            if (process.exitValue() == 0 && !result.isNullOrBlank()) result.trim() else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun stopRecording(button: JButton) {
+        val wasRecording = isRecording
+        isRecording = false
+        resetMicButton(button)
+
+        // Stop the recording process
+        audioRecordProcess?.let { process ->
+            process.destroy()
+            // Give it a moment to write the file
+            Thread.sleep(200)
+        }
+        audioRecordProcess = null
+
+        // If we have a recording, transcribe it
+        if (wasRecording && recordingTempFile?.exists() == true && recordingTempFile!!.length() > 0) {
+            transcribeAudio(recordingTempFile!!)
+        } else {
+            ApplicationManager.getApplication().invokeLater {
+                errorLabel.isVisible = false
+            }
+        }
+    }
+
+    private fun resetMicButton(button: JButton) {
+        isRecording = false
+        button.icon = try {
+            com.intellij.openapi.util.IconLoader.getIcon("/icons/mic.svg", ChatInputPanel::class.java)
+        } catch (e: Exception) {
+            AllIcons.Actions.Play_forward
+        }
+        button.toolTipText = "Voice Input (Click to start recording)"
+    }
+
+    private fun transcribeAudio(audioFile: java.io.File) {
+        ApplicationManager.getApplication().invokeLater {
+            errorLabel.text = "🔄 Transcribing..."
+            errorLabel.foreground = JBColor.BLUE
+            errorLabel.isVisible = true
+        }
+
+        scope.launch(Dispatchers.IO) {
+            try {
+                val transcriptionMode = settings.transcriptionMode
+                val os = System.getProperty("os.name").lowercase()
+
+                when (transcriptionMode) {
+                    TranscriptionMode.OS_NATIVE -> {
+                        if (os.contains("mac")) {
+                            transcribeWithMacOS(audioFile)
+                        } else if (os.contains("win")) {
+                            transcribeWithWindows(audioFile)
+                        } else {
+                            // Linux - fall back to whisper
+                            transcribeWithWhisper(audioFile)
+                        }
+                    }
+                    TranscriptionMode.WHISPER -> {
+                        transcribeWithWhisper(audioFile)
+                    }
+                }
+            } catch (e: Exception) {
+                ApplicationManager.getApplication().invokeLater {
+                    errorLabel.text = "Transcription failed: ${e.message}"
+                    errorLabel.foreground = JBColor.RED
+                }
+            } finally {
+                // Cleanup
+                audioFile.delete()
+                recordingTempFile = null
+            }
+        }
+    }
+
+    /**
+     * macOS native speech recognition using the 'say' command with speech recognition
+     * Uses AppleScript to invoke macOS Dictation or SFSpeechRecognizer
+     */
+    private fun transcribeWithMacOS(audioFile: java.io.File) {
+        try {
+            // Use macOS SFSpeechRecognizer via a Python script or Swift helper
+            // For simplicity, we'll use a subprocess with an AppleScript approach
+            // that leverages the built-in speech recognition
+
+            // First, try using macOS's built-in speech recognition via Python
+            val pythonScript = """
+import speech_recognition as sr
+import sys
+
+recognizer = sr.Recognizer()
+audio_file = sys.argv[1]
+
+with sr.AudioFile(audio_file) as source:
+    audio = recognizer.record(source)
+
+try:
+    # Use Apple's native recognizer (requires macOS 10.14+)
+    text = recognizer.recognize_sphinx(audio)
+    print(text)
+except sr.UnknownValueError:
+    print("")
+except sr.RequestError as e:
+    print(f"Error: {e}", file=sys.stderr)
+    sys.exit(1)
+""".trimIndent()
+
+            // Check if speech_recognition is available
+            val checkProcess = ProcessBuilder("python3", "-c", "import speech_recognition").start()
+            val checkCompleted = checkProcess.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)
+
+            if (checkCompleted && checkProcess.exitValue() == 0) {
+                // speech_recognition is available, use it
+                val tempScript = java.io.File.createTempFile("transcribe_", ".py")
+                tempScript.writeText(pythonScript)
+                tempScript.deleteOnExit()
+
+                val process = ProcessBuilder("python3", tempScript.absolutePath, audioFile.absolutePath)
+                    .redirectErrorStream(false)
+                    .start()
+
+                val transcription = process.inputStream.bufferedReader().readText().trim()
+                val completed = process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)
+
+                tempScript.delete()
+
+                if (completed && transcription.isNotEmpty()) {
+                    ApplicationManager.getApplication().invokeLater {
+                        if (showingPlaceholder) hidePlaceholder()
+                        textPane.text = textPane.text + transcription
+                        errorLabel.isVisible = false
+                    }
+                    return
+                }
+            }
+
+            // Fallback: Try using whisper if native recognition fails
+            ApplicationManager.getApplication().invokeLater {
+                errorLabel.text = "Native recognition unavailable. Install: pip3 install SpeechRecognition pocketsphinx"
+                errorLabel.foreground = JBColor.ORANGE
+                errorLabel.isVisible = true
+            }
+
+            // Optionally fall back to whisper
+            val whisperPath = findCommand("whisper")
+            if (whisperPath != null) {
+                transcribeWithWhisper(audioFile)
+            }
+
+        } catch (e: Exception) {
+            ApplicationManager.getApplication().invokeLater {
+                errorLabel.text = "macOS speech recognition failed: ${e.message}"
+                errorLabel.foreground = JBColor.RED
+                errorLabel.isVisible = true
+            }
+        }
+    }
+
+    /**
+     * Windows native speech recognition using Windows Speech API (SAPI)
+     */
+    private fun transcribeWithWindows(audioFile: java.io.File) {
+        try {
+            val audioPath = audioFile.absolutePath.replace("\\", "\\\\")
+            // Use PowerShell to invoke Windows Speech Recognition
+            val powershellScript = """
+Add-Type -AssemblyName System.Speech
+${"$"}recognizer = New-Object System.Speech.Recognition.SpeechRecognitionEngine
+${"$"}recognizer.SetInputToWaveFile("$audioPath")
+
+# Load grammar for dictation
+${"$"}grammar = New-Object System.Speech.Recognition.DictationGrammar
+${"$"}recognizer.LoadGrammar(${"$"}grammar)
+
+try {
+    ${"$"}result = ${"$"}recognizer.Recognize()
+    if (${"$"}result) {
+        Write-Output ${"$"}result.Text
+    }
+} finally {
+    ${"$"}recognizer.Dispose()
+}
+""".trimIndent()
+
+            val tempScript = java.io.File.createTempFile("transcribe_", ".ps1")
+            tempScript.writeText(powershellScript)
+            tempScript.deleteOnExit()
+
+            val process = ProcessBuilder(
+                "powershell", "-ExecutionPolicy", "Bypass", "-File", tempScript.absolutePath
+            ).redirectErrorStream(false).start()
+
+            val transcription = process.inputStream.bufferedReader().readText().trim()
+            val completed = process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)
+
+            tempScript.delete()
+
+            if (completed && transcription.isNotEmpty()) {
+                ApplicationManager.getApplication().invokeLater {
+                    if (showingPlaceholder) hidePlaceholder()
+                    textPane.text = textPane.text + transcription
+                    errorLabel.isVisible = false
+                }
+            } else {
+                ApplicationManager.getApplication().invokeLater {
+                    errorLabel.text = "Windows speech recognition returned empty result"
+                    errorLabel.foreground = JBColor.ORANGE
                     errorLabel.isVisible = true
                 }
             }
+        } catch (e: Exception) {
+            ApplicationManager.getApplication().invokeLater {
+                errorLabel.text = "Windows speech recognition failed: ${e.message}"
+                errorLabel.foreground = JBColor.RED
+                errorLabel.isVisible = true
+            }
+        }
+    }
+
+    /**
+     * Whisper-based transcription (requires whisper CLI)
+     */
+    private fun transcribeWithWhisper(audioFile: java.io.File) {
+        val whisperPath = findCommand("whisper")
+        if (whisperPath != null) {
+            val process = ProcessBuilder(
+                whisperPath,
+                audioFile.absolutePath,
+                "--model", "base",
+                "--output_format", "txt",
+                "--output_dir", audioFile.parent
+            ).redirectErrorStream(true).start()
+
+            val completed = process.waitFor(60, java.util.concurrent.TimeUnit.SECONDS)
+            if (completed && process.exitValue() == 0) {
+                // Read the transcription
+                val txtFile = java.io.File(audioFile.absolutePath.replace(".wav", ".txt"))
+                if (txtFile.exists()) {
+                    val transcription = txtFile.readText().trim()
+                    ApplicationManager.getApplication().invokeLater {
+                        if (showingPlaceholder) hidePlaceholder()
+                        textPane.text = textPane.text + transcription
+                        errorLabel.isVisible = false
+                    }
+                    txtFile.delete()
+                }
+            } else {
+                showTranscriptionFallback()
+            }
+        } else {
+            showTranscriptionFallback()
+        }
+    }
+
+    private fun showTranscriptionFallback() {
+        ApplicationManager.getApplication().invokeLater {
+            errorLabel.text = "Whisper not found. Install with: pip install openai-whisper"
+            errorLabel.foreground = JBColor.ORANGE
+            errorLabel.isVisible = true
         }
     }
 

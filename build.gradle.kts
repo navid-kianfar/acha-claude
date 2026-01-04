@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.achaclaude"
-version = "1.7.4"
+version = "1.9.1"
 
 repositories {
     mavenCentral()
@@ -76,6 +76,89 @@ tasks {
         """.trimIndent())
 
         changeNotes.set("""
+            <b>Version 1.9.1</b><br>
+            <ul>
+                <li>Fixed: CLI response now streams in real-time instead of arriving all at once</li>
+                <li>Fixed: Duplicate message bug - responses no longer appear twice in chat</li>
+                <li>Fixed: Toolbar action group deprecated API usage</li>
+                <li>New: Close button on conversation tabs to close without deleting</li>
+                <li>New: Voice recording errors now display in chat with copyable install command</li>
+            </ul>
+            <b>Version 1.9.0</b><br>
+            <ul>
+                <li>New: Added transcription mode setting - choose between OS Native (free) or Whisper</li>
+                <li>New: macOS native speech recognition using SpeechRecognition + PocketSphinx</li>
+                <li>New: Windows native speech recognition using Windows Speech API (SAPI)</li>
+                <li>New: Windows voice recording support with ffmpeg/DirectShow</li>
+                <li>New: Linux voice recording support with ffmpeg/PulseAudio</li>
+                <li>Improved: Voice Input section in Settings with transcription engine selection</li>
+            </ul>
+            <b>Version 1.8.9</b><br>
+            <ul>
+                <li>Fixed: CLI authentication - removed HOME override that was breaking credentials lookup</li>
+                <li>Fixed: Conversation deletion now also closes the tab</li>
+                <li>Fixed: Conversation history popup now shows in center of panel</li>
+                <li>Fixed: Mic icon now uses gray color visible on both light/dark themes</li>
+                <li>New: Voice recording uses sox/ffmpeg for audio capture</li>
+                <li>New: Whisper integration for voice-to-text transcription</li>
+            </ul>
+            <b>Version 1.8.8</b><br>
+            <ul>
+                <li>Fixed: CLI response parsing - now correctly returns response even with non-zero exit code</li>
+                <li>Fixed: Added comprehensive logging for CLI execution debugging</li>
+                <li>Improved: Better error handling for CLI responses</li>
+            </ul>
+            <b>Version 1.8.7</b><br>
+            <ul>
+                <li>Fixed: Plugin icon now uses official Claude AI sunburst logo (orange/coral color)</li>
+                <li>Fixed: Microphone icon now properly loads custom mic.svg</li>
+                <li>New: Voice recording button now triggers macOS dictation (requires accessibility permissions)</li>
+                <li>New: Recording indicator shows when voice input is active</li>
+            </ul>
+            <b>Version 1.8.6</b><br>
+            <ul>
+                <li>Fixed: Critical crash on startup - replaced custom mic icon with standard IDE icon to fix IconUtil.colorize() exception</li>
+            </ul>
+            <b>Version 1.8.5</b><br>
+            <ul>
+                <li>Fixed: Empty tool window UI - added minimum/preferred sizes and improved error handling</li>
+                <li>Fixed: CLI mode now properly respected - added extensive logging to debug mode selection</li>
+                <li>Improved: Better error panel with detailed information when initialization fails</li>
+                <li>Improved: Added debug logging for CLI/API mode selection to help troubleshoot issues</li>
+            </ul>
+            <b>Version 1.8.4</b><br>
+            <ul>
+                <li>Fixed: Added error handling to tool window factory to prevent plugin from failing silently</li>
+                <li>Fixed: Improved initialization error reporting</li>
+            </ul>
+            <b>Version 1.8.3</b><br>
+            <ul>
+                <li>Fixed: Panel rendering issue - removed double scroll pane wrapping that caused empty panel</li>
+            </ul>
+            <b>Version 1.8.2</b><br>
+            <ul>
+                <li>Fixed: Claude icon now uses correct circular design (official logo)</li>
+                <li>Fixed: Icons in dark mode now use white color (matching IDE icons like + button)</li>
+                <li>Fixed: CLI mode now properly prevents API fallback - when CLI mode is enabled, API is never used</li>
+                <li>Fixed: Completion provider now respects CLI mode setting</li>
+            </ul>
+            <b>Version 1.8.1</b><br>
+            <ul>
+                <li>Fixed: Voice icon now uses correct IDE icon color in dark mode</li>
+                <li>Fixed: Plugin icon refactored with Claude official design, transparent background, theme-aware coloring</li>
+                <li>Fixed: CLI mode logic - no longer falls back to API when CLI mode is enabled</li>
+                <li>Improved: Settings page reorganized for better UX</li>
+            </ul>
+            <b>Version 1.8.0</b><br>
+            <ul>
+                <li>Fixed: Default mode now correctly uses CLI instead of API</li>
+                <li>Fixed: Restored Settings button in tool window toolbar</li>
+                <li>New: OAuth authentication support for Claude.ai accounts</li>
+                <li>New: Plan review and editing UI with step enable/disable</li>
+                <li>New: Editor gutter integration showing pending changes</li>
+                <li>Enhanced: Sophisticated diff application with per-hunk accept/reject</li>
+                <li>Enhanced: Real diagnostics sharing with DaemonCodeAnalyzer integration</li>
+            </ul>
             <b>Version 1.7.4</b><br>
             <ul>
                 <li>Professional Layout: Moved header actions to the native ToolWindow toolbar to fix redundant tab titles</li>

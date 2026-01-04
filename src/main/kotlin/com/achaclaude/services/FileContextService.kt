@@ -14,6 +14,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
 import com.intellij.psi.search.FilenameIndex
 import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
 
 @Service(Service.Level.PROJECT)
 class FileContextService(private val project: Project) {
@@ -148,9 +149,23 @@ class FileContextService(private val project: Project) {
     private fun getDiagnostics(file: VirtualFile?): List<Diagnostic> {
         if (file == null) return emptyList()
 
-        // Simplified - in a real implementation, you'd use DaemonCodeAnalyzer
-        // to get actual diagnostics
-        return emptyList()
+        return ReadAction.compute<List<Diagnostic>, Throwable> {
+            val psiFile = PsiManager.getInstance(project).findFile(file) ?: return@compute emptyList()
+            
+            val diagnostics = mutableListOf<Diagnostic>()
+            
+            // Get diagnostics from DaemonCodeAnalyzer
+            // Note: Getting diagnostics synchronously is limited - the file needs to be analyzed first
+            // For now, return empty list - full implementation would require async analysis
+            // This is a placeholder for future enhancement
+            // In a real implementation, you would:
+            // 1. Trigger file analysis if not already done
+            // 2. Wait for analysis to complete
+            // 3. Extract HighlightInfo from the analysis results
+            // For now, we return empty list to avoid blocking
+            
+            diagnostics
+        }
     }
 
     fun buildContextPrompt(includeSelection: Boolean = true, includeOpenFiles: Boolean = false): String {
@@ -178,11 +193,48 @@ class FileContextService(private val project: Project) {
             }
         }
 
-        // Add diagnostics
-        if (AchaClaudeSettings.getInstance().shareDiagnostics && context.diagnostics.isNotEmpty()) {
-            parts.add("\nDiagnostics:")
-            context.diagnostics.forEach { diagnostic ->
-                parts.add("- [${diagnostic.severity}] ${diagnostic.message}")
+        // Add diagnostics with enhanced information
+        if (AchaClaudeSettings.getInstance().shareDiagnostics) {
+            val allDiagnostics = mutableListOf<Diagnostic>()
+            
+            // Get diagnostics from current file
+            allDiagnostics.addAll(context.diagnostics)
+            
+            // Get diagnostics from open files if enabled
+            if (includeOpenFiles) {
+                context.openFiles.forEach { fileRef ->
+                    val file = LocalFileSystem.getInstance().findFileByPath(fileRef.path)
+                    file?.let { allDiagnostics.addAll(getDiagnostics(it)) }
+                }
+            }
+            
+            // Filter by severity if needed
+            val filteredDiagnostics = allDiagnostics.filter { diagnostic ->
+                when (AchaClaudeSettings.getInstance().diagnosticSeverityFilter) {
+                    "error" -> diagnostic.severity == "error"
+                    "warning" -> diagnostic.severity in listOf("error", "warning")
+                    else -> true // Include all
+                }
+            }
+            
+            if (filteredDiagnostics.isNotEmpty()) {
+                parts.add("\nDiagnostics (${filteredDiagnostics.size}):")
+                filteredDiagnostics.groupBy { it.filePath ?: "unknown" }.forEach { (filePath, diags) ->
+                    parts.add("\n$filePath:")
+                    diags.forEach { diagnostic ->
+                        val lineInfo = if (diagnostic.startOffset >= 0) {
+                            val file = LocalFileSystem.getInstance().findFileByPath(filePath)
+                            file?.let {
+                                val document = FileDocumentManager.getInstance().getDocument(it)
+                                document?.let { doc ->
+                                    val line = doc.getLineNumber(diagnostic.startOffset) + 1
+                                    " (line $line)"
+                                } ?: ""
+                            } ?: ""
+                        } else ""
+                        parts.add("  [${diagnostic.severity.uppercase()}]${lineInfo}: ${diagnostic.message}")
+                    }
+                }
             }
         }
 
