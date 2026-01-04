@@ -278,74 +278,94 @@ class ClaudeCliService(private val project: Project) {
             }
             stderrThread.start()
 
-            // Stream stdout line by line and parse JSON events
-            // Each line is a JSON object with type and content
-            val stdoutReader = BufferedReader(InputStreamReader(stdoutStream))
-            var line: String?
+            // Stream stdout character by character for real-time updates
+            // Build up JSON lines and parse them as they complete
+            val lineBuffer = StringBuilder()
+            var byte: Int
 
-            while (stdoutReader.readLine().also { line = it } != null) {
-                val jsonLine = line ?: continue
-                logger.debug("CLI JSON line: ${jsonLine.take(200)}")
+            while (stdoutStream.read().also { byte = it } != -1) {
+                val char = byte.toChar()
 
-                try {
-                    // Parse JSON line to extract text content
-                    val jsonObj = json.parseToJsonElement(jsonLine).jsonObject
-                    val type = jsonObj["type"]?.jsonPrimitive?.content
+                if (char == '\n') {
+                    // Complete line received, parse it
+                    val jsonLine = lineBuffer.toString().trim()
+                    lineBuffer.clear()
 
-                    when (type) {
-                        "assistant" -> {
-                            // Message content - extract text from content array
-                            val message = jsonObj["message"]?.jsonObject
-                            val content = message?.get("content")?.jsonArray
-                            content?.forEach { contentItem ->
-                                val itemObj = contentItem.jsonObject
-                                val itemType = itemObj["type"]?.jsonPrimitive?.content
-                                if (itemType == "text") {
-                                    val text = itemObj["text"]?.jsonPrimitive?.content ?: ""
+                    if (jsonLine.isEmpty()) continue
+
+                    logger.debug("CLI JSON line: ${jsonLine.take(200)}")
+
+                    try {
+                        // Parse JSON line to extract text content
+                        val jsonObj = json.parseToJsonElement(jsonLine).jsonObject
+                        val type = jsonObj["type"]?.jsonPrimitive?.content
+
+                        when (type) {
+                            "assistant" -> {
+                                // Message content - extract text from content array
+                                val message = jsonObj["message"]?.jsonObject
+                                val content = message?.get("content")?.jsonArray
+                                content?.forEach { contentItem ->
+                                    val itemObj = contentItem.jsonObject
+                                    val itemType = itemObj["type"]?.jsonPrimitive?.content
+                                    if (itemType == "text") {
+                                        val text = itemObj["text"]?.jsonPrimitive?.content ?: ""
+                                        if (text.isNotEmpty()) {
+                                            responseBuilder.append(text)
+                                            onStream(text)
+                                        }
+                                    }
+                                }
+                            }
+                            "content_block_delta" -> {
+                                // Streaming delta - extract text
+                                val delta = jsonObj["delta"]?.jsonObject
+                                val deltaType = delta?.get("type")?.jsonPrimitive?.content
+                                if (deltaType == "text_delta") {
+                                    val text = delta["text"]?.jsonPrimitive?.content ?: ""
                                     if (text.isNotEmpty()) {
                                         responseBuilder.append(text)
                                         onStream(text)
                                     }
                                 }
                             }
-                        }
-                        "content_block_delta" -> {
-                            // Streaming delta - extract text
-                            val delta = jsonObj["delta"]?.jsonObject
-                            val deltaType = delta?.get("type")?.jsonPrimitive?.content
-                            if (deltaType == "text_delta") {
-                                val text = delta["text"]?.jsonPrimitive?.content ?: ""
-                                if (text.isNotEmpty()) {
+                            "result" -> {
+                                // Final result - may contain the full response
+                                val result = jsonObj["result"]?.jsonPrimitive?.content
+                                if (result != null && responseBuilder.isEmpty()) {
+                                    responseBuilder.append(result)
+                                    onStream(result)
+                                }
+                            }
+                            else -> {
+                                // For other types, check if there's direct text content
+                                val text = jsonObj["text"]?.jsonPrimitive?.content
+                                if (text != null && text.isNotEmpty()) {
                                     responseBuilder.append(text)
                                     onStream(text)
                                 }
                             }
                         }
-                        "result" -> {
-                            // Final result - may contain the full response
-                            val result = jsonObj["result"]?.jsonPrimitive?.content
-                            if (result != null && responseBuilder.isEmpty()) {
-                                responseBuilder.append(result)
-                                onStream(result)
-                            }
+                    } catch (e: Exception) {
+                        // Not JSON or parsing failed - might be plain text output
+                        // This handles the case where stream-json isn't supported
+                        if (jsonLine.isNotBlank() && !jsonLine.startsWith("{")) {
+                            responseBuilder.append(jsonLine).append("\n")
+                            onStream(jsonLine + "\n")
                         }
-                        else -> {
-                            // For other types, check if there's direct text content
-                            val text = jsonObj["text"]?.jsonPrimitive?.content
-                            if (text != null && text.isNotEmpty()) {
-                                responseBuilder.append(text)
-                                onStream(text)
-                            }
-                        }
+                        logger.debug("JSON parse error (may be plain text): ${e.message}")
                     }
-                } catch (e: Exception) {
-                    // Not JSON or parsing failed - might be plain text output
-                    // This handles the case where stream-json isn't supported
-                    if (jsonLine.isNotBlank() && !jsonLine.startsWith("{")) {
-                        responseBuilder.append(jsonLine).append("\n")
-                        onStream(jsonLine + "\n")
-                    }
-                    logger.debug("JSON parse error (may be plain text): ${e.message}")
+                } else {
+                    lineBuffer.append(char)
+                }
+            }
+
+            // Process any remaining content in buffer
+            if (lineBuffer.isNotEmpty()) {
+                val remaining = lineBuffer.toString().trim()
+                if (remaining.isNotBlank() && !remaining.startsWith("{")) {
+                    responseBuilder.append(remaining)
+                    onStream(remaining)
                 }
             }
 

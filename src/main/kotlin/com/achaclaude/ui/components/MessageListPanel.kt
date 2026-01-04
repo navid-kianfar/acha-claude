@@ -137,6 +137,9 @@ class MessageListPanel(
                 bubble.isVisible = true
             }
             bubble.appendContent(text)
+
+            // Force immediate repaint for real-time streaming feel
+            bubble.paintImmediately(bubble.bounds)
         }
         scrollToBottom()
     }

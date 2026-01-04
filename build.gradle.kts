@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.achaclaude"
-version = "1.9.3"
+version = "1.9.4"
 
 repositories {
     mavenCentral()
@@ -76,6 +76,12 @@ tasks {
         """.trimIndent())
 
         changeNotes.set("""
+            <b>Version 1.9.4</b><br>
+            <ul>
+                <li>Fixed: Streaming now works in real-time - responses appear character-by-character</li>
+                <li>Fixed: Removed extra header row - tabs use built-in close buttons</li>
+                <li>Improved: UI updates immediately during streaming with paintImmediately()</li>
+            </ul>
             <b>Version 1.9.3</b><br>
             <ul>
                 <li>Fixed: CLI stream-json now works correctly with --verbose flag</li>

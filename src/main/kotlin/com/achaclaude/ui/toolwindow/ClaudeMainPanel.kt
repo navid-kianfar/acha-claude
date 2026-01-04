@@ -45,18 +45,7 @@ class ClaudeMainPanel(
     private val messageListPanel: MessageListPanel
     private val chatInputPanel: ChatInputPanel
 
-    // Header dropdown for conversation history
-    private val chatTitleButton = JButton().apply {
-        isBorderPainted = false
-        isContentAreaFilled = false
-        isFocusPainted = false
-        horizontalAlignment = SwingConstants.LEFT
-        cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-    }
-
     val conversationId: String get() = conversation.id
-
-    // Header dropdown for conversation history
 
 
     // Mode indicator with status icon
@@ -120,9 +109,6 @@ class ClaudeMainPanel(
             )
             chatInputPanel.onStop = { stopGeneration() }
 
-            // Setup chat title button click to show history dropdown
-            chatTitleButton.addActionListener { showConversationHistoryDropdown() }
-
             conversationListener = object : ConversationService.ConversationListener {
                 override fun onMessageAdded(conversation: com.achaclaude.models.Conversation, message: com.achaclaude.models.Message) {
                     if (conversation.id == this@ClaudeMainPanel.conversation.id) {
@@ -183,42 +169,10 @@ class ClaudeMainPanel(
 
     private fun setupUI() {
         // Full-width main panel without sidebar
+        // No extra header - tabs already have close buttons via isCloseable=true
         val mainContent = JPanel(BorderLayout()).apply {
             isOpaque = false
             background = JBColor.background()
-
-            // Header with chat title and close button
-            val headerPanel = JPanel(BorderLayout()).apply {
-                isOpaque = true
-                background = JBColor.namedColor("ToolWindow.Header.background", JBColor(0xF7F8FA, 0x2B2D30))
-                border = JBUI.Borders.compound(
-                    JBUI.Borders.customLine(JBUI.CurrentTheme.CustomFrameDecorations.separatorForeground(), 0, 0, 1, 0),
-                    JBUI.Borders.empty(4, 8)
-                )
-                preferredSize = Dimension(0, 32)
-
-                // Left: Chat title button (clickable for history)
-                chatTitleButton.apply {
-                    font = font.deriveFont(Font.BOLD, 12f)
-                    icon = AllIcons.General.ChevronDown
-                    horizontalTextPosition = SwingConstants.LEADING
-                    iconTextGap = 4
-                }
-                add(chatTitleButton, BorderLayout.CENTER)
-
-                // Right: Close tab button
-                val closeButton = JButton(AllIcons.Actions.Close).apply {
-                    toolTipText = "Close this tab"
-                    preferredSize = JBUI.size(24, 24)
-                    isBorderPainted = false
-                    isContentAreaFilled = false
-                    isFocusPainted = false
-                    cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-                    addActionListener { closeCurrentTab() }
-                }
-                add(closeButton, BorderLayout.EAST)
-            }
-            add(headerPanel, BorderLayout.NORTH)
 
             // Message list panel (already has its own scroll pane internally)
             add(messageListPanel, BorderLayout.CENTER)
@@ -228,20 +182,6 @@ class ClaudeMainPanel(
         }
 
         add(mainContent, BorderLayout.CENTER)
-        updateChatTitleButton()
-    }
-
-    private fun closeCurrentTab() {
-        val toolWindow = com.intellij.openapi.wm.ToolWindowManager.getInstance(project)
-            .getToolWindow("AchaClaude") ?: return
-
-        val contentToClose = toolWindow.contentManager.contents.find {
-            (it.component as? ClaudeMainPanel)?.conversationId == conversation.id
-        }
-
-        if (contentToClose != null) {
-            toolWindow.contentManager.removeContent(contentToClose, true)
-        }
     }
 
 
@@ -355,8 +295,7 @@ class ClaudeMainPanel(
         conversation.messages.forEach { message ->
             messageListPanel.addMessage(message)
         }
-        syncContextUsage() // Added this line based on the instruction
-        updateChatTitleButton()
+        syncContextUsage()
     }
 
     private fun switchToConversation(newConversation: Conversation) {
@@ -389,17 +328,6 @@ class ClaudeMainPanel(
             conversation = remaining.firstOrNull() ?: conversationService.createConversation()
             loadConversation()
         }
-    }
-
-    private fun updateChatTitleButton() {
-        val title = if (conversation.title == "New Conversation" || conversation.title.isEmpty()) {
-            conversation.generateTitle()
-        } else {
-            conversation.title
-        }
-        
-        chatTitleButton.text = title
-        chatTitleButton.toolTipText = "Click to switch chats ($title)"
     }
 
     fun showConversationHistoryDropdown() {
@@ -634,7 +562,6 @@ class ClaudeMainPanel(
     private fun clearCurrentConversation() {
         conversationService.clearCurrentConversation()
         messageListPanel.clearMessages()
-        updateChatTitleButton()
     }
 
     private fun sendMessage(content: String) {
