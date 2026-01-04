@@ -27,8 +27,12 @@ data class Conversation(
 
     fun generateTitle(): String {
         val firstUserMessage = messages.firstOrNull { it.role == MessageRole.USER }
-        return firstUserMessage?.content?.trim()?.take(50)?.let {
-            if (it.length == 50) "$it..." else it
+        return firstUserMessage?.content?.trim()?.let { content ->
+            if (content.length > 50) {
+                "${content.take(50)}..."
+            } else {
+                content
+            }
         } ?: "New Conversation"
     }
 }

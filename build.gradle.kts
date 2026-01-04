@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.achaclaude"
-version = "1.7.0"
+version = "1.7.3"
 
 repositories {
     mavenCentral()
@@ -76,45 +76,33 @@ tasks {
         """.trimIndent())
 
         changeNotes.set("""
-            <h3>1.7.0</h3>
+            <b>Version 1.7.3</b><br>
             <ul>
-                <li>Implemented "Agentic" Timeline: Structured view for terminal commands and file edits</li>
-                <li>Added rich text File Chips: @mentions show as stylish, atomic badges with full-path persistence</li>
-                <li>Streamlined Message Bubbles: Removed headers (name/time) for a cleaner, unified look</li>
-                <li>Optimized Typography: Improved font size and reduced padding for better message density</li>
-                <li>Updated Branding: New official Claude logo with premium purple theme</li>
+                <li>Model Switcher: Replaced dropdown with a stylish button that matches the input area theme</li>
+                <li>Close Chat: Added a dedicated "Close Tab" button to the header and improved deletion logic</li>
+                <li>Refined History: Fixed chat titles in history to use the 50-character limit and improved styling with hover effects</li>
+                <li>Mic Logic: Improved theme-aware coloring (Purple/Gray) and maximized icon size for voice prompts</li>
+                <li>Bug Fixes: Fixed compilation errors and refined AppleScript for better macOS dictation support</li>
             </ul>
-            <h3>1.6.9</h3>
+            <b>Version 1.7.2</b><br>
             <ul>
-                <li>Implemented multi-tab chat support: Open conversations from history in new tabs</li>
-                <li>Fixed duplicate error messages ("invalid api key") by resolving listener leaks</li>
-                <li>Aligned all message headers (User and Claude) to the left side</li>
-                <li>Restored conversation deletion in the history dropdown</li>
+                <li>100% Width Layout: Optimized message bubbles and typing indicators for full-width display</li>
+                <li>User Actions: Added Copy and Undo (CLI rollback) buttons to user messages</li>
+                <li>Refactored Header: Minimalist "Antigravity" header with improved title display</li>
             </ul>
-            <h3>1.6.8</h3>
+            <b>Version 1.7.0</b><br>
             <ul>
-                <li>Implemented "intelligent" neutral color palette inspired by Google Antigravity</li>
-                <li>Fixed horizontal scrolling issues by enforcing strict width constraints</li>
-                <li>Disabled horizontal scrollbars in the message list for a cleaner look</li>
+                <li>Agentic Timeline: Visual vertical path for terminal commands and file edits</li>
+                <li>File Mention Chips: Stylish @-mentions with atomic badges and relative path persistence</li>
+                <li>Branding: New official Claude logo with premium purple theme</li>
             </ul>
-            <h3>1.6.7</h3>
-            <ul>
-                <li>Switched to stacked left-aligned message layout</li>
-                <li>Updated user messages with premium Antigravity colors</li>
-                <li>Fixed `@` mention selection crash and improved picker padding</li>
-            </ul>
-            <h3>1.6.6</h3>
-            <ul>
-                <li>Fixed selection issues in "@" mention plate and added item padding</li>
-                <li>Improved error reporting for rate limits and context window exhaustion</li>
-            </ul>
-            <h3>1.6.5</h3>
+            <b>Version 1.6.5</b><br>
             <ul>
                 <li>Integrated model picker directly into the chat input area</li>
                 <li>Optimized message bubble width for better readability on large screens</li>
                 <li>Overhauled user message styling with modern rounded aesthetics and refined colors</li>
             </ul>
-            <h3>1.6.4</h3>
+            <b>Version 1.6.4</b><br>
             <ul>
                 <li>Added dedicated searchable "@" mention plate with filter input</li>
                 <li>Improved file/folder selection experience with smooth drill-down</li>

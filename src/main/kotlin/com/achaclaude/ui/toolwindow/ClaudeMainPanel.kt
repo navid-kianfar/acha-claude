@@ -58,12 +58,6 @@ class ClaudeMainPanel(
 
     // Header dropdown for conversation history
 
-    // Model selector with better styling
-    private val modelComboBox = ComboBox(arrayOf("Sonnet", "Opus", "Haiku")).apply {
-        preferredSize = Dimension(90, 24)
-        toolTipText = "Select Claude model"
-        font = font.deriveFont(11f)
-    }
 
     // Mode indicator with status icon
     private val modeLabel = JLabel().apply {
@@ -206,6 +200,11 @@ class ClaudeMainPanel(
                     iconTextGap = 4
                     horizontalTextPosition = SwingConstants.LEADING
                     font = font.deriveFont(Font.BOLD, 12f)
+                })
+
+                // Close chat button (Trash)
+                add(createIconButton(AllIcons.Actions.Close, "Close Chat Tab") {
+                    deleteCurrentConversation()
                 })
             }
 
@@ -427,6 +426,19 @@ class ClaudeMainPanel(
             cellRenderer = ConversationListCellRenderer()
             selectionMode = ListSelectionModel.SINGLE_SELECTION
             background = JBColor.namedColor("PopupMenu.background", JBColor.background())
+            
+            // Enable hover selection
+            com.intellij.ui.ScrollingUtil.installActions(this)
+            val mouseAdapter = object : MouseAdapter() {
+                override fun mouseMoved(e: MouseEvent) {
+                    val index = locationToIndex(e.point)
+                    if (index != -1 && index < model.size) {
+                        selectedIndex = index
+                    }
+                }
+            }
+            addMouseMotionListener(mouseAdapter)
+            addMouseListener(mouseAdapter)
         }
 
         // Filter on search
@@ -513,28 +525,24 @@ class ClaudeMainPanel(
                 isOpaque = true
                 border = JBUI.Borders.empty(8, 12)
 
+                val selectedBg = JBColor.namedColor("List.selectionBackground", JBColor(0xE3F2FD, 0x2D4F67))
+                val hoverBg = JBColor.namedColor("List.hoverBackground", Color(0, 0, 0, 10))
+                
                 background = when {
-                    value.id == conversation.id -> JBColor.namedColor("List.selectionBackground", JBColor(0xE3F2FD, 0x2D4F67))
-                    isSelected -> JBColor.namedColor("List.selectionInactiveBackground", JBColor(0xE8E8E8, 0x4B6EAF))
+                    value.id == conversation.id -> selectedBg
+                    isSelected -> JBColor.namedColor("List.selectionInactiveBackground", JBColor(0xF5F5F5, 0x3B3B3B))
                     else -> JBColor.namedColor("PopupMenu.background", JBColor.background())
                 }
 
-                // Title
-                val title = value.title.ifEmpty {
-                    value.messages.firstOrNull { it.role == MessageRole.USER }
-                        ?.content?.take(35)?.let { if (it.length == 35) "$it..." else it }
-                        ?: "New Chat"
-                }
-
-                val titleLabel = JLabel(title).apply {
+                // Left side: Text
+                val displayTitle = if (value.title == "New Conversation") value.generateTitle() else value.title
+                val titleLabel = JLabel(displayTitle).apply {
                     font = font.deriveFont(if (value.id == conversation.id) Font.BOLD else Font.PLAIN, 12f)
                     foreground = JBColor.foreground()
                 }
 
-                // Subtitle with date and message count
                 val dateFormat = SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
-                val subtitle = "${value.messages.size} messages • ${dateFormat.format(Date(value.updatedAt))}"
-
+                val subtitle = "${value.messages.size} msgs • ${dateFormat.format(Date(value.updatedAt))}"
                 val subtitleLabel = JLabel(subtitle).apply {
                     font = font.deriveFont(10f)
                     foreground = JBColor.GRAY
@@ -547,18 +555,19 @@ class ClaudeMainPanel(
                     add(Box.createVerticalStrut(2))
                     add(subtitleLabel)
                 }
-
                 add(textPanel, BorderLayout.CENTER)
 
-                // Delete button
-                val deleteButton = JLabel(AllIcons.Actions.Close).apply {
-                    cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-                    toolTipText = "Delete"
-                    border = JBUI.Borders.empty(0, 8)
+                // Right side: Delete button (only show when selected/hovered)
+                if (isSelected) {
+                    val deleteIcon = JLabel(AllIcons.Actions.GC).apply {
+                        toolTipText = "Delete conversation"
+                        horizontalAlignment = SwingConstants.RIGHT
+                        border = JBUI.Borders.emptyLeft(8)
+                    }
+                    add(deleteIcon, BorderLayout.EAST)
                 }
-                add(deleteButton, BorderLayout.EAST)
 
-                // Current conversation indicator
+                // Current conversation indicator (always show if it's the current conversation)
                 if (value.id == conversation.id) {
                     val indicator = JLabel(AllIcons.Actions.Checked).apply {
                         border = JBUI.Borders.emptyRight(8)
@@ -753,6 +762,29 @@ class ClaudeMainPanel(
                         chatInputPanel.setProcessing(false)
                     }
                 }
+            }
+        }
+    }
+
+    private fun deleteCurrentConversation() {
+        val confirm = JOptionPane.showConfirmDialog(
+            this,
+            "Are you sure you want to delete this conversation?",
+            "Delete Conversation",
+            JOptionPane.YES_NO_OPTION,
+            JOptionPane.WARNING_MESSAGE
+        )
+
+        if (confirm == JOptionPane.YES_OPTION) {
+            val toDelete = conversation
+            // If it's the last one, we just clear it
+            if (conversationService.getAllConversations().size <= 1) {
+                clearCurrentConversation()
+            } else {
+                // Otherwise delete and switch
+                conversationService.deleteConversation(toDelete.id)
+                val next = conversationService.getAllConversations().first()
+                switchToConversation(next)
             }
         }
     }

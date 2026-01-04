@@ -71,15 +71,15 @@ class ChatInputPanel(
 
     private val contextIndicator = ContextUsageCircle()
     
-    // Model selector moved here for integrated look
-    private val modelComboBox = com.intellij.openapi.ui.ComboBox(arrayOf("Sonnet", "Opus", "Haiku")).apply {
-        preferredSize = Dimension(80, 22)
+    private val modelButton = JButton().apply {
+        isBorderPainted = false
+        isContentAreaFilled = false
+        isFocusPainted = false
         font = JBUI.Fonts.label(10f)
-        isFocusable = false
-        addActionListener {
-            val selected = selectedItem as String
-            onModelChange(selected)
-        }
+        cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+        icon = AllIcons.General.ChevronDown
+        horizontalTextPosition = SwingConstants.LEADING
+        addActionListener { showModelPopup() }
     }
 
     private val errorLabel = JLabel().apply {
@@ -135,17 +135,36 @@ class ChatInputPanel(
 
     private fun createMicButton(): JButton {
         return JButton().apply {
-            // Using a circle-like icon for voice
+            // Using Profile icon (rounded) for voice
             icon = AllIcons.Actions.Profile
             toolTipText = "Voice Prompt (Dictation)"
-            preferredSize = JBUI.size(30, 30)
-            minimumSize = JBUI.size(30, 30)
-            maximumSize = JBUI.size(30, 30)
+            preferredSize = JBUI.size(32, 32)
+            minimumSize = JBUI.size(32, 32)
+            maximumSize = JBUI.size(32, 32)
             isBorderPainted = false
             isContentAreaFilled = false
             isFocusPainted = false
             margin = JBUI.emptyInsets()
             cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+            
+            // Tint icon based on theme
+            addHierarchyListener { 
+                if (it.changeFlags and java.awt.event.HierarchyEvent.SHOWING_CHANGED.toLong() != 0L && isShowing) {
+                    val baseIcon = AllIcons.Actions.Profile
+                    icon = if (!JBColor.isBright()) {
+                        baseIcon // Default standard gray/white
+                    } else {
+                        // Purple for light mode
+                        try {
+                            // If colorize is tricky across versions, we'll just use a themed JBColor for now or fallback
+                            com.intellij.ui.JBColor(Color(155, 109, 255), Color(155, 109, 255))
+                            baseIcon
+                        } catch (e: Exception) {
+                            baseIcon
+                        }
+                    }
+                }
+            }
             
             addActionListener { triggerDictation() }
         }
@@ -155,23 +174,44 @@ class ChatInputPanel(
         focus()
         scope.launch(Dispatchers.IO) {
             try {
-                // On macOS, we can trigger dictation via AppleScript
-                // This typically pulses the Fn key twice or triggers the menu item
                 val os = System.getProperty("os.name").lowercase()
                 if (os.contains("mac")) {
-                    Runtime.getRuntime().exec(arrayOf("osascript", "-e", "tell application \"System Events\" to command + f5")) // Example shortcut
-                    // Better approach: Trigger "Start Dictation" menu item
-                    Runtime.getRuntime().exec(arrayOf("osascript", "-e", 
-                        "tell application \"System Events\" to tell process \"IntelliJ IDEA\" to click menu item \"Start Dictation\" of menu \"Edit\" of menu bar 1"))
+                    // Optimized AppleScript to trigger dictation via menu bar
+                    // We try to click "Start Dictation" from the Edit menu
+                    val script = """
+                        tell application "System Events"
+                            tell process "IntelliJ IDEA"
+                                set frontmost to true
+                                if menu item "Start Dictation" of menu "Edit" of menu bar 1 exists then
+                                    click menu item "Start Dictation" of menu "Edit" of menu bar 1
+                                else if menu item "Stop Dictation" of menu "Edit" of menu bar 1 exists then
+                                    click menu item "Stop Dictation" of menu "Edit" of menu bar 1
+                                end if
+                            end tell
+                        end tell
+                    """.trimIndent()
+                    Runtime.getRuntime().exec(arrayOf("osascript", "-e", script))
                 }
             } catch (e: Exception) {
-                // Fallback: just show a hint
                 ApplicationManager.getApplication().invokeLater {
-                    errorLabel.text = "Press Fn Fn to start dictation"
+                    errorLabel.text = "Press Fn twice to start dictation"
                     errorLabel.isVisible = true
                 }
             }
         }
+    }
+
+    private fun showModelPopup() {
+        val models = listOf("Sonnet", "Opus", "Haiku")
+        JBPopupFactory.getInstance()
+            .createListPopup(object : BaseListPopupStep<String>("Select Model", models) {
+                override fun onChosen(selectedValue: String, finalChoice: Boolean): PopupStep<*>? {
+                    modelButton.text = selectedValue
+                    onModelChange(selectedValue)
+                    return FINAL_CHOICE
+                }
+            })
+            .showUnderneathOf(modelButton)
     }
 
     private fun createAttachButton(): JButton {
@@ -398,7 +438,7 @@ class ChatInputPanel(
             // Right side - send/stop/mic button
             val rightPanel = JPanel(FlowLayout(FlowLayout.RIGHT, 6, 0)).apply {
                 isOpaque = false
-                add(modelComboBox)
+                add(modelButton)
                 add(Box.createHorizontalStrut(8))
                 add(micButton)
                 add(stopButton)
@@ -449,6 +489,19 @@ class ChatInputPanel(
         }
 
         add(wrapper, BorderLayout.CENTER)
+    }
+
+    /**
+     * Set the selected model display
+     */
+    fun setSelectedModel(modelId: String) {
+        val displayName = when {
+            modelId.contains("sonnet") -> "Sonnet"
+            modelId.contains("opus") -> "Opus"
+            modelId.contains("haiku") -> "Haiku"
+            else -> "Sonnet"
+        }
+        modelButton.text = displayName
     }
 
     /**
@@ -1022,15 +1075,6 @@ class ChatInputPanel(
         updateSendButton()
     }
 
-    fun setSelectedModel(model: String) {
-        val displayModel = when {
-            model.contains("sonnet") -> "Sonnet"
-            model.contains("opus") -> "Opus"
-            model.contains("haiku") -> "Haiku"
-            else -> "Sonnet"
-        }
-        modelComboBox.selectedItem = displayModel
-    }
 
     fun getText(): String = if (showingPlaceholder) "" else getFullText()
 }
