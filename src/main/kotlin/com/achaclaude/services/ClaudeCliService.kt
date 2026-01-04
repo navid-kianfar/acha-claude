@@ -227,13 +227,13 @@ class ClaudeCliService(private val project: Project) {
 
             logger.info("Sending message via CLI: ${fullPrompt.take(100)}...")
 
-            // Build command - use -p for non-interactive mode
+            // Build command - use -p for non-interactive mode with streaming JSON output
             // The prompt must be the last argument
-            // Use --cwd to restrict CLI to project directory only
             val projectPath = project.basePath ?: "."
             val commandList = mutableListOf(
                 cliPath,
                 "-p",  // Non-interactive, print response and exit (short flag)
+                "--output-format", "stream-json",  // Enable streaming JSON output for real-time updates
                 "--permission-mode", "bypassPermissions",  // Skip permission prompts for IDE integration
                 fullPrompt
             )
@@ -276,33 +276,75 @@ class ClaudeCliService(private val project: Project) {
             }
             stderrThread.start()
 
-            // Stream stdout character by character for better real-time updates
-            // Buffer to accumulate characters before streaming
-            val streamBuffer = StringBuilder()
-            var lastStreamTime = System.currentTimeMillis()
-            val streamIntervalMs = 50L  // Stream every 50ms or on newline
+            // Stream stdout line by line and parse JSON events
+            // Each line is a JSON object with type and content
+            val stdoutReader = BufferedReader(InputStreamReader(stdoutStream))
+            var line: String?
 
-            var byte: Int
-            while (stdoutStream.read().also { byte = it } != -1) {
-                val char = byte.toChar()
-                responseBuilder.append(char)
-                streamBuffer.append(char)
+            while (stdoutReader.readLine().also { line = it } != null) {
+                val jsonLine = line ?: continue
+                logger.debug("CLI JSON line: ${jsonLine.take(200)}")
 
-                val now = System.currentTimeMillis()
-                // Stream on newline, punctuation, or time threshold
-                if (char == '\n' || char == '.' || char == '!' || char == '?' ||
-                    (now - lastStreamTime >= streamIntervalMs && streamBuffer.isNotEmpty())) {
-                    val chunk = streamBuffer.toString()
-                    logger.debug("CLI streaming chunk: ${chunk.take(50)}")
-                    onStream(chunk)
-                    streamBuffer.clear()
-                    lastStreamTime = now
+                try {
+                    // Parse JSON line to extract text content
+                    val jsonObj = json.parseToJsonElement(jsonLine).jsonObject
+                    val type = jsonObj["type"]?.jsonPrimitive?.content
+
+                    when (type) {
+                        "assistant" -> {
+                            // Message content - extract text from content array
+                            val message = jsonObj["message"]?.jsonObject
+                            val content = message?.get("content")?.jsonArray
+                            content?.forEach { contentItem ->
+                                val itemObj = contentItem.jsonObject
+                                val itemType = itemObj["type"]?.jsonPrimitive?.content
+                                if (itemType == "text") {
+                                    val text = itemObj["text"]?.jsonPrimitive?.content ?: ""
+                                    if (text.isNotEmpty()) {
+                                        responseBuilder.append(text)
+                                        onStream(text)
+                                    }
+                                }
+                            }
+                        }
+                        "content_block_delta" -> {
+                            // Streaming delta - extract text
+                            val delta = jsonObj["delta"]?.jsonObject
+                            val deltaType = delta?.get("type")?.jsonPrimitive?.content
+                            if (deltaType == "text_delta") {
+                                val text = delta["text"]?.jsonPrimitive?.content ?: ""
+                                if (text.isNotEmpty()) {
+                                    responseBuilder.append(text)
+                                    onStream(text)
+                                }
+                            }
+                        }
+                        "result" -> {
+                            // Final result - may contain the full response
+                            val result = jsonObj["result"]?.jsonPrimitive?.content
+                            if (result != null && responseBuilder.isEmpty()) {
+                                responseBuilder.append(result)
+                                onStream(result)
+                            }
+                        }
+                        else -> {
+                            // For other types, check if there's direct text content
+                            val text = jsonObj["text"]?.jsonPrimitive?.content
+                            if (text != null && text.isNotEmpty()) {
+                                responseBuilder.append(text)
+                                onStream(text)
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    // Not JSON or parsing failed - might be plain text output
+                    // This handles the case where stream-json isn't supported
+                    if (jsonLine.isNotBlank() && !jsonLine.startsWith("{")) {
+                        responseBuilder.append(jsonLine).append("\n")
+                        onStream(jsonLine + "\n")
+                    }
+                    logger.debug("JSON parse error (may be plain text): ${e.message}")
                 }
-            }
-
-            // Flush any remaining content
-            if (streamBuffer.isNotEmpty()) {
-                onStream(streamBuffer.toString())
             }
 
             // Wait for stderr thread

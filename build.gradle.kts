@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.achaclaude"
-version = "1.9.1"
+version = "1.9.2"
 
 repositories {
     mavenCentral()
@@ -76,6 +76,14 @@ tasks {
         """.trimIndent())
 
         changeNotes.set("""
+            <b>Version 1.9.2</b><br>
+            <ul>
+                <li>Fixed: CLI streaming now uses JSON stream format for real-time response display</li>
+                <li>Fixed: Auto-scroll to bottom when new messages or streamed content arrives</li>
+                <li>Fixed: Voice recording transcription now works properly on stop button press</li>
+                <li>New: Header bar with chat title dropdown and close (X) button</li>
+                <li>Improved: Voice recording process handling with proper cleanup</li>
+            </ul>
             <b>Version 1.9.1</b><br>
             <ul>
                 <li>Fixed: CLI response now streams in real-time instead of arriving all at once</li>

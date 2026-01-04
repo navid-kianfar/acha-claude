@@ -254,22 +254,17 @@ class MessageListPanel(
 
     private fun scrollToBottom() {
         SwingUtilities.invokeLater {
-            val parent = parent
-            if (parent is JScrollPane) {
-                val scrollBar = parent.verticalScrollBar
+            // Use our own scrollPane directly
+            val scrollBar = scrollPane.verticalScrollBar
+            scrollBar.value = scrollBar.maximum
+
+            // Force revalidation and repaint to ensure proper layout
+            messagesContainer.revalidate()
+            scrollPane.revalidate()
+
+            // Schedule another scroll after layout is complete
+            SwingUtilities.invokeLater {
                 scrollBar.value = scrollBar.maximum
-            } else {
-                // Walk up to find scroll pane
-                var comp: Component? = this
-                while (comp != null) {
-                    if (comp.parent is JScrollPane) {
-                        val scrollPane = comp.parent as JScrollPane
-                        val scrollBar = scrollPane.verticalScrollBar
-                        scrollBar.value = scrollBar.maximum
-                        break
-                    }
-                    comp = comp.parent
-                }
             }
         }
     }

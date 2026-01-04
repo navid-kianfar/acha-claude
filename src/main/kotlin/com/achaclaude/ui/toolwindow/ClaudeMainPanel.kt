@@ -187,6 +187,39 @@ class ClaudeMainPanel(
             isOpaque = false
             background = JBColor.background()
 
+            // Header with chat title and close button
+            val headerPanel = JPanel(BorderLayout()).apply {
+                isOpaque = true
+                background = JBColor.namedColor("ToolWindow.Header.background", JBColor(0xF7F8FA, 0x2B2D30))
+                border = JBUI.Borders.compound(
+                    JBUI.Borders.customLine(JBUI.CurrentTheme.CustomFrameDecorations.separatorForeground(), 0, 0, 1, 0),
+                    JBUI.Borders.empty(4, 8)
+                )
+                preferredSize = Dimension(0, 32)
+
+                // Left: Chat title button (clickable for history)
+                chatTitleButton.apply {
+                    font = font.deriveFont(Font.BOLD, 12f)
+                    icon = AllIcons.General.ChevronDown
+                    horizontalTextPosition = SwingConstants.LEADING
+                    iconTextGap = 4
+                }
+                add(chatTitleButton, BorderLayout.CENTER)
+
+                // Right: Close tab button
+                val closeButton = JButton(AllIcons.Actions.Close).apply {
+                    toolTipText = "Close this tab"
+                    preferredSize = JBUI.size(24, 24)
+                    isBorderPainted = false
+                    isContentAreaFilled = false
+                    isFocusPainted = false
+                    cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+                    addActionListener { closeCurrentTab() }
+                }
+                add(closeButton, BorderLayout.EAST)
+            }
+            add(headerPanel, BorderLayout.NORTH)
+
             // Message list panel (already has its own scroll pane internally)
             add(messageListPanel, BorderLayout.CENTER)
 
@@ -196,6 +229,19 @@ class ClaudeMainPanel(
 
         add(mainContent, BorderLayout.CENTER)
         updateChatTitleButton()
+    }
+
+    private fun closeCurrentTab() {
+        val toolWindow = com.intellij.openapi.wm.ToolWindowManager.getInstance(project)
+            .getToolWindow("AchaClaude") ?: return
+
+        val contentToClose = toolWindow.contentManager.contents.find {
+            (it.component as? ClaudeMainPanel)?.conversationId == conversation.id
+        }
+
+        if (contentToClose != null) {
+            toolWindow.contentManager.removeContent(contentToClose, true)
+        }
     }
 
 

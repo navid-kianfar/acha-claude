@@ -324,20 +324,64 @@ Start-Process "SoundRecorder.exe" -ArgumentList "/FILE ${"$"}outputPath" -NoNewW
         isRecording = false
         resetMicButton(button)
 
-        // Stop the recording process
-        audioRecordProcess?.let { process ->
-            process.destroy()
-            // Give it a moment to write the file
-            Thread.sleep(200)
-        }
+        // Capture the file reference before any async operations
+        val audioFile = recordingTempFile
+        val process = audioRecordProcess
         audioRecordProcess = null
 
-        // If we have a recording, transcribe it
-        if (wasRecording && recordingTempFile?.exists() == true && recordingTempFile!!.length() > 0) {
-            transcribeAudio(recordingTempFile!!)
-        } else {
-            ApplicationManager.getApplication().invokeLater {
-                errorLabel.isVisible = false
+        // Show processing indicator
+        ApplicationManager.getApplication().invokeLater {
+            errorLabel.text = "🔄 Processing recording..."
+            errorLabel.foreground = JBColor.BLUE
+            errorLabel.isVisible = true
+        }
+
+        // Do the rest in background to avoid blocking EDT
+        scope.launch(Dispatchers.IO) {
+            try {
+                // Stop the recording process
+                if (process != null) {
+                    val proc = process
+                    // Send SIGINT first for graceful shutdown (especially important for sox/ffmpeg)
+                    try {
+                        // On Unix systems, send SIGTERM first
+                        proc.destroy()
+                        // Wait for process to finish writing
+                        proc.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                        if (proc.isAlive) {
+                            proc.destroyForcibly()
+                            proc.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                        }
+                    } catch (e: Exception) {
+                        proc.destroyForcibly()
+                    }
+                }
+
+                // Wait a bit for file to be fully written
+                delay(300)
+
+                // Check if we have a valid recording
+                withContext(Dispatchers.Main) {
+                    if (wasRecording && audioFile != null && audioFile.exists() && audioFile.length() > 100) {
+                        // File looks valid, transcribe it
+                        transcribeAudio(audioFile)
+                    } else {
+                        // No valid recording
+                        val fileInfo = if (audioFile == null) "no file" else if (!audioFile.exists()) "file doesn't exist" else "file size: ${audioFile.length()}"
+                        errorLabel.text = "Recording failed: $fileInfo. Try recording again."
+                        errorLabel.foreground = JBColor.ORANGE
+                        errorLabel.isVisible = true
+                        // Cleanup
+                        audioFile?.delete()
+                        recordingTempFile = null
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    errorLabel.text = "Recording error: ${e.message}"
+                    errorLabel.foreground = JBColor.RED
+                    errorLabel.isVisible = true
+                }
             }
         }
     }
