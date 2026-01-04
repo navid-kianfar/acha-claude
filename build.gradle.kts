@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.achaclaude"
-version = "1.9.7"
+version = "1.9.8"
 
 repositories {
     mavenCentral()
@@ -76,6 +76,12 @@ tasks {
         """.trimIndent())
 
         changeNotes.set("""
+            <b>Version 1.9.8</b><br>
+            <ul>
+                <li>Fixed: Duplicate message bubbles during streaming - no more extra bubbles before/after response</li>
+                <li>Fixed: Streaming bubble now created lazily when first content arrives</li>
+                <li>Fixed: Proper cleanup of streaming state after response completes or errors</li>
+            </ul>
             <b>Version 1.9.7</b><br>
             <ul>
                 <li>Fixed: Voice transcription now uses Whisper directly (macOS SFSpeechRecognizer requires app signing)</li>

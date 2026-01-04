@@ -96,20 +96,9 @@ class MessageListPanel(
         if (typingIndicator == null) {
             typingIndicator = createTypingIndicator()
             messagesContainer.add(typingIndicator)
-
-            // Also create a streaming bubble for incoming content
-            val streamingMessage = Message(
-                role = MessageRole.ASSISTANT,
-                content = ""
-            )
-            streamingBubble = MessageBubble(project, streamingMessage, onRetry, onFeedback) {
-                onUndo?.invoke(streamingMessage)
-            }.apply {
-                alignmentX = Component.LEFT_ALIGNMENT
-                isVisible = false  // Hidden until content starts arriving
-            }
-            messagesContainer.add(streamingBubble)
-            messagesContainer.add(Box.createVerticalStrut(8))
+            // Don't pre-create streamingBubble here - create it lazily in appendToLastMessage
+            // This prevents duplicate bubbles when the flow is: user message → typing → streaming
+            streamingBubble = null
 
             persistentStepsPanel.isVisible = true // Show steps panel when typing starts
             revalidate()
@@ -125,23 +114,39 @@ class MessageListPanel(
         typingIndicator?.let {
             messagesContainer.remove(it)
             typingIndicator = null
-            // We keep the steps visible if they were present, or hide if desired.
-            // Antigravity often keeps the last status or collapses.
-            // For now, let's keep it visible until the next message starts or it is cleared.
             revalidate()
             repaint()
         }
     }
 
-    fun appendToLastMessage(text: String) {
-        streamingBubble?.let { bubble ->
-            // Hide typing indicator and show streaming bubble when first content arrives
-            if (!bubble.isVisible) {
-                hideTypingIndicator()
-                bubble.isVisible = true
-            }
-            bubble.appendContent(text)
+    /**
+     * Called when streaming is complete. Clears the streaming bubble reference
+     * so subsequent messages don't try to append to it.
+     */
+    fun finalizeStreaming() {
+        streamingBubble = null
+    }
 
+    fun appendToLastMessage(text: String) {
+        // Lazily create streaming bubble on first content
+        if (streamingBubble == null) {
+            hideTypingIndicator()
+            val streamingMessage = Message(
+                role = MessageRole.ASSISTANT,
+                content = ""
+            )
+            streamingBubble = MessageBubble(project, streamingMessage, onRetry, onFeedback) {
+                onUndo?.invoke(streamingMessage)
+            }.apply {
+                alignmentX = Component.LEFT_ALIGNMENT
+            }
+            messagesContainer.add(streamingBubble)
+            messagesContainer.add(Box.createVerticalStrut(8))
+            revalidate()
+        }
+
+        streamingBubble?.let { bubble ->
+            bubble.appendContent(text)
             // Force immediate repaint for real-time streaming feel
             bubble.paintImmediately(bubble.bounds)
         }

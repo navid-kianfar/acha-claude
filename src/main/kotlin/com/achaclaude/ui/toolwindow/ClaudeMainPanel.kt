@@ -680,6 +680,9 @@ class ClaudeMainPanel(
                         logger.info("SUCCESS: Response preview: ${response.content.take(200)}")
                         ApplicationManager.getApplication().invokeLater {
                             messageListPanel.hideTypingIndicator()
+                            // Finalize streaming - clears streamingBubble reference
+                            // Must be done BEFORE setting isStreaming=false
+                            messageListPanel.finalizeStreaming()
                             // Save response to conversation history
                             // Note: listener won't show it again since isStreaming is still true
                             conversationService.addMessage(conversation.id, response)
@@ -695,6 +698,7 @@ class ClaudeMainPanel(
                         logger.error("FAILURE: ${error.message}", error)
                         ApplicationManager.getApplication().invokeLater {
                             messageListPanel.hideTypingIndicator()
+                            messageListPanel.finalizeStreaming()
                             showError(error.message ?: "Unknown error occurred")
                             // Ensure processing state is reset
                             isProcessing = false
@@ -707,6 +711,7 @@ class ClaudeMainPanel(
             } catch (e: CancellationException) {
                 ApplicationManager.getApplication().invokeLater {
                     messageListPanel.hideTypingIndicator()
+                    messageListPanel.finalizeStreaming()
                     isStreaming = false  // Reset before adding message so listener shows it
                     messageListPanel.addMessage(Message(
                         role = MessageRole.ASSISTANT,
@@ -720,6 +725,7 @@ class ClaudeMainPanel(
             } catch (e: Exception) {
                 ApplicationManager.getApplication().invokeLater {
                     messageListPanel.hideTypingIndicator()
+                    messageListPanel.finalizeStreaming()
                     showError(e.message ?: "Unknown error occurred")
                     // Ensure processing state is reset
                     isProcessing = false
