@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.achaclaude"
-version = "1.9.6"
+version = "1.9.7"
 
 repositories {
     mavenCentral()
@@ -76,6 +76,13 @@ tasks {
         """.trimIndent())
 
         changeNotes.set("""
+            <b>Version 1.9.7</b><br>
+            <ul>
+                <li>Fixed: Voice transcription now uses Whisper directly (macOS SFSpeechRecognizer requires app signing)</li>
+                <li>Fixed: Conversation history persistence - only saves non-empty conversations</li>
+                <li>Fixed: Project-specific conversation restoration - opens last used conversation per project</li>
+                <li>Improved: Better logging for conversation save/load debugging</li>
+            </ul>
             <b>Version 1.9.6</b><br>
             <ul>
                 <li>Fixed: Streaming now works properly with --include-partial-messages flag</li>

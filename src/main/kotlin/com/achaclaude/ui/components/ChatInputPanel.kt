@@ -511,199 +511,63 @@ Start-Process "SoundRecorder.exe" -ArgumentList "/FILE ${"$"}outputPath" -NoNewW
     }
 
     /**
-     * macOS native speech recognition using SFSpeechRecognizer via Swift script
-     * This is truly native macOS speech recognition - no Python dependencies required
+     * macOS transcription - uses Whisper directly since native SFSpeechRecognizer
+     * requires app signing and entitlements that aren't available from IDE plugins.
      */
     private fun transcribeWithMacOS(audioFile: java.io.File) {
+        // Try Whisper first - it's the most reliable option for macOS
+        val whisperPath = findCommand("whisper")
+        if (whisperPath != null) {
+            transcribeWithWhisper(audioFile)
+            return
+        }
+
+        // Try mlx-whisper (Apple Silicon optimized)
+        val mlxWhisperPath = findCommand("mlx_whisper")
+        if (mlxWhisperPath != null) {
+            transcribeWithMlxWhisper(audioFile, mlxWhisperPath)
+            return
+        }
+
+        // No transcription tool available - show helpful error
+        val errorMsg = "Voice transcription requires Whisper"
+        val installCmd = "pip3 install openai-whisper"
+        ApplicationManager.getApplication().invokeLater {
+            errorLabel.text = "$errorMsg. Install with: $installCmd"
+            errorLabel.foreground = JBColor.ORANGE
+            errorLabel.isVisible = true
+            onVoiceError?.invoke(errorMsg, installCmd)
+        }
+    }
+
+    /**
+     * MLX Whisper transcription (Apple Silicon optimized)
+     */
+    private fun transcribeWithMlxWhisper(audioFile: java.io.File, mlxWhisperPath: String) {
         try {
-            // First, try using macOS's native SFSpeechRecognizer via a Swift script
-            val swiftScript = """
-import Foundation
-import Speech
-
-let semaphore = DispatchSemaphore(value: 0)
-var resultText = ""
-
-// Request authorization
-SFSpeechRecognizer.requestAuthorization { status in
-    guard status == .authorized else {
-        print("ERROR:Speech recognition not authorized", to: &standardError)
-        semaphore.signal()
-        return
-    }
-
-    guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
-          recognizer.isAvailable else {
-        print("ERROR:Speech recognizer not available", to: &standardError)
-        semaphore.signal()
-        return
-    }
-
-    let audioURL = URL(fileURLWithPath: CommandLine.arguments[1])
-    let request = SFSpeechURLRecognitionRequest(url: audioURL)
-    request.shouldReportPartialResults = false
-
-    recognizer.recognitionTask(with: request) { result, error in
-        if let error = error {
-            print("ERROR:\(error.localizedDescription)", to: &standardError)
-        }
-        if let result = result, result.isFinal {
-            resultText = result.bestTranscription.formattedString
-        }
-        if result?.isFinal == true || error != nil {
-            semaphore.signal()
-        }
-    }
-}
-
-var standardError = FileHandle.standardError
-extension FileHandle: TextOutputStream {
-    public func write(_ string: String) {
-        let data = Data(string.utf8)
-        self.write(data)
-    }
-}
-
-_ = semaphore.wait(timeout: .now() + 30)
-print(resultText)
-""".trimIndent()
-
-            val tempScript = java.io.File.createTempFile("transcribe_", ".swift")
-            tempScript.writeText(swiftScript)
-            tempScript.deleteOnExit()
-
-            // Compile and run the Swift script
             val process = ProcessBuilder(
-                "swift", tempScript.absolutePath, audioFile.absolutePath
-            ).redirectErrorStream(false).start()
+                mlxWhisperPath,
+                audioFile.absolutePath,
+                "--model", "base"
+            ).redirectErrorStream(true).start()
 
-            val transcription = process.inputStream.bufferedReader().readText().trim()
-            val errorOutput = process.errorStream.bufferedReader().readText().trim()
+            val output = process.inputStream.bufferedReader().readText()
             val completed = process.waitFor(60, java.util.concurrent.TimeUnit.SECONDS)
 
-            tempScript.delete()
-
-            if (completed && transcription.isNotEmpty() && !transcription.startsWith("ERROR:")) {
+            if (completed && process.exitValue() == 0 && output.isNotBlank()) {
+                // MLX Whisper outputs the transcription directly
+                val transcription = output.trim()
                 ApplicationManager.getApplication().invokeLater {
                     if (showingPlaceholder) hidePlaceholder()
                     textPane.text = textPane.text + transcription
                     errorLabel.isVisible = false
                 }
-                return
-            }
-
-            // Check for specific errors
-            val errorMsg = when {
-                errorOutput.contains("not authorized") || errorOutput.contains("authorization") ->
-                    "Speech recognition not authorized. Please enable in System Preferences > Privacy > Speech Recognition"
-                errorOutput.contains("not available") ->
-                    "Speech recognizer not available. Ensure Siri & Dictation is enabled in System Preferences"
-                else -> null
-            }
-
-            if (errorMsg != null) {
-                ApplicationManager.getApplication().invokeLater {
-                    errorLabel.text = errorMsg
-                    errorLabel.foreground = JBColor.ORANGE
-                    errorLabel.isVisible = true
-                    onVoiceError?.invoke(errorMsg, null)
-                }
-                return
-            }
-
-            // Fallback: Try Whisper if available
-            val whisperPath = findCommand("whisper")
-            if (whisperPath != null) {
-                transcribeWithWhisper(audioFile)
             } else {
-                // Final fallback message
-                val fallbackMsg = "Speech recognition failed. Install Whisper for offline transcription"
-                val installCmd = "pip3 install openai-whisper"
-                ApplicationManager.getApplication().invokeLater {
-                    errorLabel.text = "$fallbackMsg: $installCmd"
-                    errorLabel.foreground = JBColor.ORANGE
-                    errorLabel.isVisible = true
-                    onVoiceError?.invoke(fallbackMsg, installCmd)
-                }
-            }
-
-        } catch (e: Exception) {
-            // Swift might not be available or script failed to compile
-            // Try alternative approach using Python speech_recognition if available
-            tryPythonSpeechRecognition(audioFile)
-        }
-    }
-
-    /**
-     * Fallback to Python speech_recognition library if Swift approach fails
-     */
-    private fun tryPythonSpeechRecognition(audioFile: java.io.File) {
-        try {
-            val pythonScript = """
-import speech_recognition as sr
-import sys
-
-recognizer = sr.Recognizer()
-audio_file = sys.argv[1]
-
-with sr.AudioFile(audio_file) as source:
-    audio = recognizer.record(source)
-
-try:
-    text = recognizer.recognize_sphinx(audio)
-    print(text)
-except sr.UnknownValueError:
-    print("")
-except sr.RequestError as e:
-    print(f"Error: {e}", file=sys.stderr)
-    sys.exit(1)
-""".trimIndent()
-
-            // Check if speech_recognition is available
-            val checkProcess = ProcessBuilder("python3", "-c", "import speech_recognition").start()
-            val checkCompleted = checkProcess.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)
-
-            if (checkCompleted && checkProcess.exitValue() == 0) {
-                val tempScript = java.io.File.createTempFile("transcribe_", ".py")
-                tempScript.writeText(pythonScript)
-                tempScript.deleteOnExit()
-
-                val process = ProcessBuilder("python3", tempScript.absolutePath, audioFile.absolutePath)
-                    .redirectErrorStream(false)
-                    .start()
-
-                val transcription = process.inputStream.bufferedReader().readText().trim()
-                val completed = process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)
-
-                tempScript.delete()
-
-                if (completed && transcription.isNotEmpty()) {
-                    ApplicationManager.getApplication().invokeLater {
-                        if (showingPlaceholder) hidePlaceholder()
-                        textPane.text = textPane.text + transcription
-                        errorLabel.isVisible = false
-                    }
-                    return
-                }
-            }
-
-            // No recognition worked
-            val errorMsg = "Speech recognition unavailable"
-            val installCmd = "pip3 install openai-whisper"
-            ApplicationManager.getApplication().invokeLater {
-                errorLabel.text = "$errorMsg. Install Whisper: $installCmd"
-                errorLabel.foreground = JBColor.ORANGE
-                errorLabel.isVisible = true
-                onVoiceError?.invoke(errorMsg, installCmd)
+                // Fallback to regular whisper
+                transcribeWithWhisper(audioFile)
             }
         } catch (e: Exception) {
-            ApplicationManager.getApplication().invokeLater {
-                val errorMsg = "macOS speech recognition failed: ${e.message}"
-                errorLabel.text = errorMsg
-                errorLabel.foreground = JBColor.RED
-                errorLabel.isVisible = true
-                onVoiceError?.invoke(errorMsg, null)
-            }
+            transcribeWithWhisper(audioFile)
         }
     }
 

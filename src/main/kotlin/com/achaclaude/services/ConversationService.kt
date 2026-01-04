@@ -21,6 +21,8 @@ import kotlinx.serialization.json.Json
 )
 class ConversationService(private val project: Project) : PersistentStateComponent<ConversationService.State> {
 
+    private val logger = com.intellij.openapi.diagnostic.Logger.getInstance(ConversationService::class.java)
+
     @Serializable
     data class State(
         var conversationsJson: String = "[]",
@@ -35,8 +37,11 @@ class ConversationService(private val project: Project) : PersistentStateCompone
     private val listeners = mutableListOf<ConversationListener>()
 
     override fun getState(): State {
-        myState.conversationsJson = json.encodeToString(conversations)
+        // Only save non-empty conversations to avoid clutter
+        val conversationsToSave = conversations.filter { it.messages.isNotEmpty() }
+        myState.conversationsJson = json.encodeToString(conversationsToSave)
         myState.currentConversationId = currentConversation?.id
+        logger.info("Saving ${conversationsToSave.size} conversations for project: ${project.name}")
         return myState
     }
 
@@ -44,10 +49,26 @@ class ConversationService(private val project: Project) : PersistentStateCompone
         myState = state
         try {
             conversations = json.decodeFromString<MutableList<Conversation>>(state.conversationsJson)
+            logger.info("Loaded ${conversations.size} conversations for project: ${project.name}")
+
+            // Restore current conversation
             currentConversation = state.currentConversationId?.let { id ->
                 conversations.find { it.id == id }
             }
+
+            // If current conversation not found, use most recent non-empty one
+            if (currentConversation == null && conversations.isNotEmpty()) {
+                currentConversation = conversations
+                    .filter { it.messages.isNotEmpty() }
+                    .maxByOrNull { it.updatedAt }
+                    ?: conversations.firstOrNull()
+            }
+
+            if (currentConversation != null) {
+                logger.info("Restored current conversation: ${currentConversation?.title} (${currentConversation?.id})")
+            }
         } catch (e: Exception) {
+            logger.error("Failed to load conversations for project: ${project.name}", e)
             conversations = mutableListOf()
             currentConversation = null
         }
