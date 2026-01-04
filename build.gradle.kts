@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.achaclaude"
-version = "1.9.2"
+version = "1.9.3"
 
 repositories {
     mavenCentral()
@@ -76,6 +76,10 @@ tasks {
         """.trimIndent())
 
         changeNotes.set("""
+            <b>Version 1.9.3</b><br>
+            <ul>
+                <li>Fixed: CLI stream-json now works correctly with --verbose flag</li>
+            </ul>
             <b>Version 1.9.2</b><br>
             <ul>
                 <li>Fixed: CLI streaming now uses JSON stream format for real-time response display</li>

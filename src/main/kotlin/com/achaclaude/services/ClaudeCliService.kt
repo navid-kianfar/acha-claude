@@ -229,10 +229,12 @@ class ClaudeCliService(private val project: Project) {
 
             // Build command - use -p for non-interactive mode with streaming JSON output
             // The prompt must be the last argument
+            // Note: --output-format stream-json requires --verbose when using -p
             val projectPath = project.basePath ?: "."
             val commandList = mutableListOf(
                 cliPath,
                 "-p",  // Non-interactive, print response and exit (short flag)
+                "--verbose",  // Required for stream-json with -p
                 "--output-format", "stream-json",  // Enable streaming JSON output for real-time updates
                 "--permission-mode", "bypassPermissions",  // Skip permission prompts for IDE integration
                 fullPrompt
