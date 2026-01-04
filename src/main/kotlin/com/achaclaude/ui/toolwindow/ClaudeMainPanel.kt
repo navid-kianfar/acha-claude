@@ -101,7 +101,10 @@ class ClaudeMainPanel(
                 },
                 onVoiceError = { errorMessage, installCommand ->
                     // Display voice error in message list with copy button for install command
-                    showVoiceRecordingError(errorMessage, installCommand)
+                    // Ensure we're on EDT since callback may come from background thread
+                    ApplicationManager.getApplication().invokeLater {
+                        showVoiceRecordingError(errorMessage, installCommand)
+                    }
                 },
                 onSend = { message ->
                     sendMessage(message)

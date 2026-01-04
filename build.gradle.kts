@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.achaclaude"
-version = "1.9.4"
+version = "1.9.5"
 
 repositories {
     mavenCentral()
@@ -76,6 +76,13 @@ tasks {
         """.trimIndent())
 
         changeNotes.set("""
+            <b>Version 1.9.5</b><br>
+            <ul>
+                <li>Fixed: Voice recording now checks microphone permission before starting on macOS</li>
+                <li>Fixed: Native macOS speech recognition using SFSpeechRecognizer (no Python dependencies)</li>
+                <li>Fixed: Voice errors now display in chat with copyable install commands</li>
+                <li>Improved: Better error messages for speech recognition authorization issues</li>
+            </ul>
             <b>Version 1.9.4</b><br>
             <ul>
                 <li>Fixed: Streaming now works in real-time - responses appear character-by-character</li>

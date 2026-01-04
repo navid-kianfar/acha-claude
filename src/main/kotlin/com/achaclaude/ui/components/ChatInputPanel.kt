@@ -173,6 +173,80 @@ class ChatInputPanel(
     private var recordingTempFile: java.io.File? = null
 
     private fun startRecording(button: JButton) {
+        val os = System.getProperty("os.name").lowercase()
+
+        // On macOS, check microphone permission first
+        if (os.contains("mac")) {
+            scope.launch(Dispatchers.IO) {
+                val hasPermission = checkMacMicrophonePermission()
+                withContext(Dispatchers.Main) {
+                    if (hasPermission) {
+                        doStartRecording(button)
+                    } else {
+                        // Permission dialog may have been shown - inform user
+                        val errorMsg = "Microphone access required. Please grant permission in System Preferences > Privacy > Microphone"
+                        errorLabel.text = errorMsg
+                        errorLabel.foreground = JBColor.ORANGE
+                        errorLabel.isVisible = true
+                        onVoiceError?.invoke(errorMsg, null)
+                    }
+                }
+            }
+        } else {
+            doStartRecording(button)
+        }
+    }
+
+    /**
+     * Check if microphone permission is granted on macOS
+     * Returns true if permission is granted, false otherwise
+     */
+    private fun checkMacMicrophonePermission(): Boolean {
+        return try {
+            // Use a quick test recording to check permission
+            // This will trigger the permission dialog if not yet granted
+            val testProcess = ProcessBuilder(
+                "osascript", "-e",
+                """tell application "System Events" to get the name of every process whose background only is false"""
+            ).start()
+            testProcess.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+
+            // Try to check microphone permission status via tccutil or by attempting a brief recording
+            val permCheckProcess = ProcessBuilder(
+                "/bin/bash", "-c",
+                "sqlite3 ~/Library/Application\\ Support/com.apple.TCC/TCC.db \"SELECT allowed FROM access WHERE service='kTCCServiceMicrophone' AND client LIKE '%java%' OR client LIKE '%IntelliJ%' OR client LIKE '%idea%';\" 2>/dev/null || echo 'check_failed'"
+            ).start()
+            val output = permCheckProcess.inputStream.bufferedReader().readText().trim()
+            permCheckProcess.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+
+            // If we can't check directly, try a quick sox/ffmpeg test
+            if (output == "check_failed" || output.isEmpty()) {
+                // Do a quick 0.1 second test recording
+                val recCommand = findRecordingCommand() ?: findCommand("ffmpeg")
+                if (recCommand != null) {
+                    val testFile = java.io.File.createTempFile("mic_test_", ".wav")
+                    val testCmd = if (recCommand.contains("ffmpeg")) {
+                        arrayOf(recCommand, "-f", "avfoundation", "-i", ":0", "-t", "0.1", "-y", testFile.absolutePath)
+                    } else {
+                        arrayOf(recCommand, "-q", testFile.absolutePath, "trim", "0", "0.1")
+                    }
+                    val testRec = Runtime.getRuntime().exec(testCmd)
+                    testRec.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)
+                    testRec.destroyForcibly()
+                    val hasPermission = testFile.exists() && testFile.length() > 0
+                    testFile.delete()
+                    return hasPermission
+                }
+            }
+
+            output.contains("1") // "1" means allowed in TCC database
+        } catch (e: Exception) {
+            // If check fails, assume permission is granted and let recording try
+            true
+        }
+    }
+
+    private fun doStartRecording(button: JButton) {
         isRecording = true
         button.icon = AllIcons.Actions.Suspend
         button.toolTipText = "Click to stop recording and transcribe"
@@ -437,16 +511,134 @@ Start-Process "SoundRecorder.exe" -ArgumentList "/FILE ${"$"}outputPath" -NoNewW
     }
 
     /**
-     * macOS native speech recognition using the 'say' command with speech recognition
-     * Uses AppleScript to invoke macOS Dictation or SFSpeechRecognizer
+     * macOS native speech recognition using SFSpeechRecognizer via Swift script
+     * This is truly native macOS speech recognition - no Python dependencies required
      */
     private fun transcribeWithMacOS(audioFile: java.io.File) {
         try {
-            // Use macOS SFSpeechRecognizer via a Python script or Swift helper
-            // For simplicity, we'll use a subprocess with an AppleScript approach
-            // that leverages the built-in speech recognition
+            // First, try using macOS's native SFSpeechRecognizer via a Swift script
+            val swiftScript = """
+import Foundation
+import Speech
 
-            // First, try using macOS's built-in speech recognition via Python
+let semaphore = DispatchSemaphore(value: 0)
+var resultText = ""
+
+// Request authorization
+SFSpeechRecognizer.requestAuthorization { status in
+    guard status == .authorized else {
+        print("ERROR:Speech recognition not authorized", to: &standardError)
+        semaphore.signal()
+        return
+    }
+
+    guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
+          recognizer.isAvailable else {
+        print("ERROR:Speech recognizer not available", to: &standardError)
+        semaphore.signal()
+        return
+    }
+
+    let audioURL = URL(fileURLWithPath: CommandLine.arguments[1])
+    let request = SFSpeechURLRecognitionRequest(url: audioURL)
+    request.shouldReportPartialResults = false
+
+    recognizer.recognitionTask(with: request) { result, error in
+        if let error = error {
+            print("ERROR:\(error.localizedDescription)", to: &standardError)
+        }
+        if let result = result, result.isFinal {
+            resultText = result.bestTranscription.formattedString
+        }
+        if result?.isFinal == true || error != nil {
+            semaphore.signal()
+        }
+    }
+}
+
+var standardError = FileHandle.standardError
+extension FileHandle: TextOutputStream {
+    public func write(_ string: String) {
+        let data = Data(string.utf8)
+        self.write(data)
+    }
+}
+
+_ = semaphore.wait(timeout: .now() + 30)
+print(resultText)
+""".trimIndent()
+
+            val tempScript = java.io.File.createTempFile("transcribe_", ".swift")
+            tempScript.writeText(swiftScript)
+            tempScript.deleteOnExit()
+
+            // Compile and run the Swift script
+            val process = ProcessBuilder(
+                "swift", tempScript.absolutePath, audioFile.absolutePath
+            ).redirectErrorStream(false).start()
+
+            val transcription = process.inputStream.bufferedReader().readText().trim()
+            val errorOutput = process.errorStream.bufferedReader().readText().trim()
+            val completed = process.waitFor(60, java.util.concurrent.TimeUnit.SECONDS)
+
+            tempScript.delete()
+
+            if (completed && transcription.isNotEmpty() && !transcription.startsWith("ERROR:")) {
+                ApplicationManager.getApplication().invokeLater {
+                    if (showingPlaceholder) hidePlaceholder()
+                    textPane.text = textPane.text + transcription
+                    errorLabel.isVisible = false
+                }
+                return
+            }
+
+            // Check for specific errors
+            val errorMsg = when {
+                errorOutput.contains("not authorized") || errorOutput.contains("authorization") ->
+                    "Speech recognition not authorized. Please enable in System Preferences > Privacy > Speech Recognition"
+                errorOutput.contains("not available") ->
+                    "Speech recognizer not available. Ensure Siri & Dictation is enabled in System Preferences"
+                else -> null
+            }
+
+            if (errorMsg != null) {
+                ApplicationManager.getApplication().invokeLater {
+                    errorLabel.text = errorMsg
+                    errorLabel.foreground = JBColor.ORANGE
+                    errorLabel.isVisible = true
+                    onVoiceError?.invoke(errorMsg, null)
+                }
+                return
+            }
+
+            // Fallback: Try Whisper if available
+            val whisperPath = findCommand("whisper")
+            if (whisperPath != null) {
+                transcribeWithWhisper(audioFile)
+            } else {
+                // Final fallback message
+                val fallbackMsg = "Speech recognition failed. Install Whisper for offline transcription"
+                val installCmd = "pip3 install openai-whisper"
+                ApplicationManager.getApplication().invokeLater {
+                    errorLabel.text = "$fallbackMsg: $installCmd"
+                    errorLabel.foreground = JBColor.ORANGE
+                    errorLabel.isVisible = true
+                    onVoiceError?.invoke(fallbackMsg, installCmd)
+                }
+            }
+
+        } catch (e: Exception) {
+            // Swift might not be available or script failed to compile
+            // Try alternative approach using Python speech_recognition if available
+            tryPythonSpeechRecognition(audioFile)
+        }
+    }
+
+    /**
+     * Fallback to Python speech_recognition library if Swift approach fails
+     */
+    private fun tryPythonSpeechRecognition(audioFile: java.io.File) {
+        try {
             val pythonScript = """
 import speech_recognition as sr
 import sys
@@ -458,7 +650,6 @@ with sr.AudioFile(audio_file) as source:
     audio = recognizer.record(source)
 
 try:
-    # Use Apple's native recognizer (requires macOS 10.14+)
     text = recognizer.recognize_sphinx(audio)
     print(text)
 except sr.UnknownValueError:
@@ -473,7 +664,6 @@ except sr.RequestError as e:
             val checkCompleted = checkProcess.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)
 
             if (checkCompleted && checkProcess.exitValue() == 0) {
-                // speech_recognition is available, use it
                 val tempScript = java.io.File.createTempFile("transcribe_", ".py")
                 tempScript.writeText(pythonScript)
                 tempScript.deleteOnExit()
@@ -497,24 +687,22 @@ except sr.RequestError as e:
                 }
             }
 
-            // Fallback: Try using whisper if native recognition fails
+            // No recognition worked
+            val errorMsg = "Speech recognition unavailable"
+            val installCmd = "pip3 install openai-whisper"
             ApplicationManager.getApplication().invokeLater {
-                errorLabel.text = "Native recognition unavailable. Install: pip3 install SpeechRecognition pocketsphinx"
+                errorLabel.text = "$errorMsg. Install Whisper: $installCmd"
                 errorLabel.foreground = JBColor.ORANGE
                 errorLabel.isVisible = true
+                onVoiceError?.invoke(errorMsg, installCmd)
             }
-
-            // Optionally fall back to whisper
-            val whisperPath = findCommand("whisper")
-            if (whisperPath != null) {
-                transcribeWithWhisper(audioFile)
-            }
-
         } catch (e: Exception) {
             ApplicationManager.getApplication().invokeLater {
-                errorLabel.text = "macOS speech recognition failed: ${e.message}"
+                val errorMsg = "macOS speech recognition failed: ${e.message}"
+                errorLabel.text = errorMsg
                 errorLabel.foreground = JBColor.RED
                 errorLabel.isVisible = true
+                onVoiceError?.invoke(errorMsg, null)
             }
         }
     }
