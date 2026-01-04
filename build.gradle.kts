@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.achaclaude"
-version = "1.6.0"
+version = "1.7.0"
 
 repositories {
     mavenCentral()
@@ -54,6 +54,10 @@ tasks {
         kotlinOptions.jvmTarget = "17"
     }
 
+    buildSearchableOptions {
+        enabled = false
+    }
+
     patchPluginXml {
         sinceBuild.set("233")
         untilBuild.set("253.*")
@@ -72,6 +76,70 @@ tasks {
         """.trimIndent())
 
         changeNotes.set("""
+            <h3>1.7.0</h3>
+            <ul>
+                <li>Implemented "Agentic" Timeline: Structured view for terminal commands and file edits</li>
+                <li>Added rich text File Chips: @mentions show as stylish, atomic badges with full-path persistence</li>
+                <li>Streamlined Message Bubbles: Removed headers (name/time) for a cleaner, unified look</li>
+                <li>Optimized Typography: Improved font size and reduced padding for better message density</li>
+                <li>Updated Branding: New official Claude logo with premium purple theme</li>
+            </ul>
+            <h3>1.6.9</h3>
+            <ul>
+                <li>Implemented multi-tab chat support: Open conversations from history in new tabs</li>
+                <li>Fixed duplicate error messages ("invalid api key") by resolving listener leaks</li>
+                <li>Aligned all message headers (User and Claude) to the left side</li>
+                <li>Restored conversation deletion in the history dropdown</li>
+            </ul>
+            <h3>1.6.8</h3>
+            <ul>
+                <li>Implemented "intelligent" neutral color palette inspired by Google Antigravity</li>
+                <li>Fixed horizontal scrolling issues by enforcing strict width constraints</li>
+                <li>Disabled horizontal scrollbars in the message list for a cleaner look</li>
+            </ul>
+            <h3>1.6.7</h3>
+            <ul>
+                <li>Switched to stacked left-aligned message layout</li>
+                <li>Updated user messages with premium Antigravity colors</li>
+                <li>Fixed `@` mention selection crash and improved picker padding</li>
+            </ul>
+            <h3>1.6.6</h3>
+            <ul>
+                <li>Fixed selection issues in "@" mention plate and added item padding</li>
+                <li>Improved error reporting for rate limits and context window exhaustion</li>
+            </ul>
+            <h3>1.6.5</h3>
+            <ul>
+                <li>Integrated model picker directly into the chat input area</li>
+                <li>Optimized message bubble width for better readability on large screens</li>
+                <li>Overhauled user message styling with modern rounded aesthetics and refined colors</li>
+            </ul>
+            <h3>1.6.4</h3>
+            <ul>
+                <li>Added dedicated searchable "@" mention plate with filter input</li>
+                <li>Improved file/folder selection experience with smooth drill-down</li>
+            </ul>
+            <h3>1.6.3</h3>
+            <ul>
+                <li>Added beautiful circular context usage indicator in input area</li>
+                <li>Added Intelligent @-mention search with folder drill-down and filtering</li>
+                <li>Added "Auto-accept edits" toggle in Chat UI</li>
+                <li>Improved visual feedback for "Thinking" and Context toggles</li>
+                <li>Unified icon sizes and styles in message bubbles with improved hover effects</li>
+            </ul>
+            <h3>1.6.2</h3>
+            <ul>
+                <li>Fixed @ search to support path segments and ensure project-wide results</li>
+                <li>Fixed CLI "unknown option --cwd" error when sending messages</li>
+            </ul>
+            <h3>1.6.1</h3>
+            <ul>
+                <li>Integrated global "Task Progress" view for AI steps</li>
+                <li>Refined Antigravity UI aesthetics with sleek input area and hairline borders</li>
+                <li>Minimal, right-aligned user message bubbles</li>
+                <li>Live filtering for @ and / popups with improved project-wide search</li>
+                <li>Stabilized build process and improved performance</li>
+            </ul>
             <h3>1.6.0</h3>
             <ul>
                 <li>Fixed CLI permission scope - restricts to project directory only</li>

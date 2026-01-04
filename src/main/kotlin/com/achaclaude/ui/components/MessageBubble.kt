@@ -34,19 +34,18 @@ class MessageBubble(
 
     private val markdownRenderer = MarkdownRenderer(project)
 
-    // Colors - user gets blue accent, assistant gets neutral gray
-    // Both use same rounded style, just different colors
-    private val userBgColor = JBColor(Color(0xDCE8F7), Color(0x2D4F67))  // Soft blue
-    private val userBorderColor = JBColor(Color(0xB8D4EF), Color(0x3D6B8F))
-    private val assistantBgColor = JBColor(Color(0xF5F5F7), Color(0x2B2D30))  // Neutral gray
-    private val assistantBorderColor = JBColor(Color(0xE0E0E3), Color(0x43454A))
+    // Colors - "Intelligent" Google Antigravity palette (neutral and clean)
+    private val userBgColor = JBColor(Color(0xF0F4F9), Color(0x2E3135)) // Subtle Google Blue/Gray tint
+    private val userBorderColor = JBColor(Color(0xD1E3F8), Color(0x3E444D))
+    private val assistantBgColor = JBColor(Color(0xF9F9F9), Color(0x212121))
+    private val assistantBorderColor = JBColor(Color(0xEAEAEA), Color(0x303030))
 
-    // Claude purple for assistant icon
+    // Claude purple for assistant icon and name
     private val claudePurple = JBColor(Color(0x9B6DFF), Color(0xB794F6))
 
     init {
         layout = BorderLayout()
-        border = JBUI.Borders.empty(6, 16)
+        border = JBUI.Borders.empty(4, 12)
         isOpaque = false
 
         add(createMessagePanel(), BorderLayout.CENTER)
@@ -68,32 +67,17 @@ class MessageBubble(
 
             val bubblePanel = createBubblePanel(isUser)
 
-            // For user messages, add left spacer to push right
-            if (isUser) {
-                val spacer = JPanel().apply {
-                    isOpaque = false
-                    preferredSize = Dimension(60, 0)
-                }
-                gbc.gridx = 0
-                gbc.weightx = 0.15
-                add(spacer, gbc)
+            // Constraints: All messages left-aligned (stacked) with 85% max width
+            // GridBagLayout with weights ensures it doesn't expand past 85%
+            gbc.gridx = 0
+            gbc.weightx = 0.85
+            gbc.fill = GridBagConstraints.BOTH // Allow internal components to wrap based on this width
+            add(bubblePanel, gbc)
 
-                gbc.gridx = 1
-                gbc.weightx = 0.85
-                add(bubblePanel, gbc)
-            } else {
-                gbc.gridx = 0
-                gbc.weightx = 0.85
-                add(bubblePanel, gbc)
-
-                val spacer = JPanel().apply {
-                    isOpaque = false
-                    preferredSize = Dimension(60, 0)
-                }
-                gbc.gridx = 1
-                gbc.weightx = 0.15
-                add(spacer, gbc)
-            }
+            gbc.gridx = 1
+            gbc.weightx = 0.15
+            gbc.fill = GridBagConstraints.NONE
+            add(Box.createHorizontalGlue(), gbc)
         }
     }
 
@@ -101,22 +85,8 @@ class MessageBubble(
         val bgColor = if (isUser) userBgColor else assistantBgColor
         val borderColor = if (isUser) userBorderColor else assistantBorderColor
 
-        return JPanel(BorderLayout()).apply {
-            isOpaque = true
-            background = bgColor
-            border = JBUI.Borders.compound(
-                RoundedBorder(12, borderColor),
-                JBUI.Borders.empty(12, 14)
-            )
-
-            // Header with role and timestamp (subtle, top-right for user, top-left for assistant)
-            val header = createHeader(isUser)
-            add(header, BorderLayout.NORTH)
-
-            // Thinking section (if present)
-            if (message.role == MessageRole.ASSISTANT && !message.thinking.isNullOrEmpty()) {
-                thinkingPanel = createThinkingPanel(message.thinking)
-            }
+        return BubblePanel(16, bgColor, borderColor).apply {
+            border = JBUI.Borders.empty(8, 12)
 
             // Main content wrapper
             val contentWrapper = JPanel(BorderLayout()).apply {
@@ -140,16 +110,40 @@ class MessageBubble(
         }
     }
 
-    private fun createHeader(isUser: Boolean): JPanel {
-        val alignment = if (isUser) FlowLayout.RIGHT else FlowLayout.LEFT
+    /**
+     * Custom panel for smooth rounded bubbles without square backgrounds
+     */
+    private inner class BubblePanel(val radius: Int, val bgColor: Color, val borderColor: Color) : JPanel(BorderLayout()) {
+        init {
+            isOpaque = false
+        }
 
-        return JPanel(FlowLayout(alignment, 6, 0)).apply {
+        override fun paintComponent(g: Graphics) {
+            val g2 = g.create() as Graphics2D
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            
+            // Fill background
+            g2.color = bgColor
+            g2.fillRoundRect(0, 0, width - 1, height - 1, radius, radius)
+            
+            // Draw border
+            g2.color = borderColor
+            g2.setStroke(BasicStroke(1f))
+            g2.drawRoundRect(0, 0, width - 1, height - 1, radius, radius)
+            
+            g2.dispose()
+            super.paintComponent(g)
+        }
+    }
+
+    private fun createHeader(isUser: Boolean): JPanel {
+        return JPanel(FlowLayout(FlowLayout.LEFT, 6, 0)).apply {
             isOpaque = false
             border = JBUI.Borders.emptyBottom(8)
 
             val roleLabel = JBLabel(if (isUser) "You" else "Claude").apply {
                 font = font.deriveFont(Font.BOLD, 11f)
-                foreground = JBColor.foreground()
+                foreground = if (isUser) JBColor.foreground() else claudePurple
             }
 
             val timeLabel = JBLabel(formatTimestamp(message.timestamp)).apply {
@@ -157,13 +151,8 @@ class MessageBubble(
                 foreground = JBColor.GRAY
             }
 
-            if (isUser) {
-                add(timeLabel)
-                add(roleLabel)
-            } else {
-                add(roleLabel)
-                add(timeLabel)
-            }
+            add(roleLabel)
+            add(timeLabel)
         }
     }
 
@@ -183,12 +172,12 @@ class MessageBubble(
             add(copyButton)
 
             // Thumbs up
-            add(createActionButton(AllIcons.Ide.Like, "Good") {
+            add(createActionButton(AllIcons.Actions.Checked, "Good") {
                 onFeedback?.invoke(true)
             })
 
             // Thumbs down
-            add(createActionButton(AllIcons.Ide.Dislike, "Bad") {
+            add(createActionButton(AllIcons.Actions.Cancel, "Bad") {
                 onFeedback?.invoke(false)
             })
 
@@ -257,13 +246,25 @@ class MessageBubble(
     private fun createActionButton(icon: Icon, tooltip: String, action: () -> Unit): JButton {
         return JButton(icon).apply {
             toolTipText = tooltip
-            preferredSize = JBUI.size(22, 22)
-            minimumSize = JBUI.size(22, 22)
-            maximumSize = JBUI.size(22, 22)
+            preferredSize = JBUI.size(26, 26)
+            minimumSize = JBUI.size(26, 26)
+            maximumSize = JBUI.size(26, 26)
             isBorderPainted = false
             isContentAreaFilled = false
             isFocusPainted = false
             cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+            
+            // Add subtle hover effect
+            addMouseListener(object : java.awt.event.MouseAdapter() {
+                override fun mouseEntered(e: java.awt.event.MouseEvent?) {
+                    isContentAreaFilled = true
+                    background = JBColor(Color(0, 0, 0, 10), Color(255, 255, 255, 10))
+                }
+                override fun mouseExited(e: java.awt.event.MouseEvent?) {
+                    isContentAreaFilled = false
+                }
+            })
+            
             addActionListener { action() }
         }
     }
@@ -281,16 +282,14 @@ class MessageBubble(
     }
 
     private fun createThinkingPanel(thinking: String): JPanel {
-        val thinkingBorderColor = assistantBorderColor  // Use assistant border color for thinking panel
-
         return JPanel(BorderLayout()).apply {
             isOpaque = true
-            background = JBColor.namedColor("EditorPane.background", JBColor(0xF0F0F0, 0x3C3F41))
+            background = JBColor.namedColor("EditorPanel.background", JBColor(0xF0F0F0, 0x3C3F41))
             border = JBUI.Borders.compound(
                 JBUI.Borders.emptyBottom(10),
                 JBUI.Borders.compound(
-                    RoundedBorder(8, thinkingBorderColor),
-                    JBUI.Borders.empty(8)
+                    RoundedBorder(12, assistantBorderColor),
+                    JBUI.Borders.empty(12)
                 )
             )
 
@@ -333,7 +332,7 @@ class MessageBubble(
             isOpaque = false
             border = JBUI.Borders.empty()
             putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true)
-            font = Font(Font.SANS_SERIF, Font.PLAIN, 13)
+            font = Font(Font.SANS_SERIF, Font.PLAIN, 14)
         }
     }
 

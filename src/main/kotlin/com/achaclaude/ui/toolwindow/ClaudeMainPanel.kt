@@ -52,8 +52,11 @@ class ClaudeMainPanel(
         isFocusPainted = false
         horizontalAlignment = SwingConstants.LEFT
         cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-        font = font.deriveFont(Font.BOLD, 13f)
     }
+
+    val conversationId: String get() = conversation.id
+
+    // Header dropdown for conversation history
 
     // Model selector with better styling
     private val modelComboBox = ComboBox(arrayOf("Sonnet", "Opus", "Haiku")).apply {
@@ -61,16 +64,6 @@ class ClaudeMainPanel(
         toolTipText = "Select Claude model"
         font = font.deriveFont(11f)
     }
-    private val modelMap = mapOf(
-        "Sonnet" to "claude-sonnet-4-5-20250929",
-        "Opus" to "claude-opus-4-5-20251101",
-        "Haiku" to "claude-haiku-4-5-20251001"
-    )
-
-    // Controls moved to bottom bar
-    private val thinkingToggle = createCompactToggle("Think", "Extended thinking mode", settings.extendedThinkingDefault)
-    private val contextToggle = createCompactToggle("Context", "Share file context", settings.shareFileContext)
-    private val autoAcceptToggle = createCompactToggle("Auto", "Auto-accept changes", settings.autoAcceptDefault)
 
     // Mode indicator with status icon
     private val modeLabel = JLabel().apply {
@@ -85,13 +78,15 @@ class ClaudeMainPanel(
         border = JBUI.Borders.empty(0, 8)
     }
 
+    private lateinit var conversationListener: ConversationService.ConversationListener
+
     // Track context usage
     private var currentContextTokens = 0
     private var maxContextTokens = 200000 // Claude's context window
 
     private var isProcessing = false
     private var currentJob: Job? = null
-
+    
     init {
         border = JBUI.Borders.empty()
         background = JBColor.background()
@@ -103,7 +98,15 @@ class ClaudeMainPanel(
             onFeedback = { positive -> handleFeedback(positive) }
         )
 
-        chatInputPanel = ChatInputPanel(project) { message ->
+        chatInputPanel = ChatInputPanel(project, onModelChange = { model ->
+            val modelId = when (model) {
+                "Sonnet" -> "claude-sonnet-4-5-20250929"
+                "Opus" -> "claude-3-5-opus-20241022"
+                "Haiku" -> "claude-3-5-haiku-20241022"
+                else -> "claude-sonnet-4-5-20250929"
+            }
+            settings.selectedModel = modelId
+        }) { message ->
             sendMessage(message)
         }
         chatInputPanel.onStop = { stopGeneration() }
@@ -111,25 +114,52 @@ class ClaudeMainPanel(
         // Setup chat title button click to show history dropdown
         chatTitleButton.addActionListener { showConversationHistoryDropdown() }
 
+        conversationListener = object : ConversationService.ConversationListener {
+            override fun onMessageAdded(conversation: com.achaclaude.models.Conversation, message: com.achaclaude.models.Message) {
+                if (conversation.id == this@ClaudeMainPanel.conversation.id) {
+                    ApplicationManager.getApplication().invokeLater {
+                        messageListPanel.addMessage(message)
+                        syncContextUsage()
+                    }
+                }
+            }
+
+            override fun onConversationCleared(conversation: com.achaclaude.models.Conversation) {
+                if (conversation.id == this@ClaudeMainPanel.conversation.id) {
+                    ApplicationManager.getApplication().invokeLater {
+                        messageListPanel.clearMessages()
+                        syncContextUsage()
+                    }
+                }
+            }
+        }
+        
         setupUI()
         setupListeners()
         loadConversation()
         syncModelComboBox()
+        syncContextUsage()
 
         // Update mode indicator asynchronously to avoid blocking EDT
         updateModeIndicatorAsync()
     }
 
-    private fun createCompactToggle(text: String, tooltip: String, selected: Boolean): JToggleButton {
-        return JToggleButton(text).apply {
-            this.toolTipText = tooltip
-            preferredSize = Dimension(55, 22)
-            minimumSize = Dimension(55, 22)
-            maximumSize = Dimension(55, 22)
-            isFocusPainted = false
-            font = font.deriveFont(10f)
-            isSelected = selected
-            margin = Insets(0, 2, 0, 2)
+    private fun syncContextUsage() {
+        val totalChars = conversation.messages.sumOf { it.content.length } + 
+                (if (settings.shareFileContext) fileContextService.buildContextPrompt().length else 0)
+        
+        // Rough estimate: 4 chars per token
+        currentContextTokens = totalChars / 4
+        
+        ApplicationManager.getApplication().invokeLater {
+            chatInputPanel.updateContextUsage(currentContextTokens, maxContextTokens)
+            
+            // Keep the header label as fallback or secondary info
+            if (currentContextTokens > 0) {
+                contextUsageLabel.text = "${currentContextTokens} / ${maxContextTokens / 1000}k"
+            } else {
+                contextUsageLabel.text = ""
+            }
         }
     }
 
@@ -143,10 +173,12 @@ class ClaudeMainPanel(
             add(createHeader(), BorderLayout.NORTH)
 
             // Message list in scroll pane
-            val scrollPane = JBScrollPane(messageListPanel).apply {
+            val scrollPane = JBScrollPane(
+                messageListPanel,
+                ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+            ).apply {
                 border = JBUI.Borders.empty()
-                verticalScrollBarPolicy = ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED
-                horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
             }
             add(scrollPane, BorderLayout.CENTER)
 
@@ -215,28 +247,6 @@ class ClaudeMainPanel(
     private fun createBottomPanel(): JPanel {
         return JPanel(BorderLayout()).apply {
             isOpaque = false
-
-            // Controls bar above input
-            val controlsBar = JPanel(FlowLayout(FlowLayout.LEFT, 6, 0)).apply {
-                isOpaque = false
-                border = JBUI.Borders.empty(4, 12, 0, 12)
-
-                // Model selector
-                add(JLabel("Model:").apply {
-                    foreground = JBColor.GRAY
-                    font = font.deriveFont(10f)
-                })
-                add(modelComboBox)
-
-                add(Box.createHorizontalStrut(8))
-
-                // Toggle buttons
-                add(thinkingToggle)
-                add(contextToggle)
-                add(autoAcceptToggle)
-            }
-
-            add(controlsBar, BorderLayout.NORTH)
             add(chatInputPanel, BorderLayout.CENTER)
         }
     }
@@ -254,12 +264,7 @@ class ClaudeMainPanel(
     }
 
     private fun syncModelComboBox() {
-        val currentModel = settings.selectedModel
-        modelComboBox.selectedItem = modelMap.entries.find { it.value == currentModel }?.key ?: "Sonnet"
-        modelComboBox.addActionListener {
-            val selected = modelComboBox.selectedItem as String
-            settings.selectedModel = modelMap[selected] ?: modelMap["Sonnet"]!!
-        }
+        chatInputPanel.setSelectedModel(settings.selectedModel)
     }
 
     /**
@@ -359,36 +364,7 @@ class ClaudeMainPanel(
     }
 
     private fun setupListeners() {
-        conversationService.addListener(object : ConversationService.ConversationListener {
-            override fun onMessageAdded(conversation: Conversation, message: Message) {
-                if (conversation.id == this@ClaudeMainPanel.conversation.id) {
-                    ApplicationManager.getApplication().invokeLater {
-                        messageListPanel.addMessage(message)
-                        updateContextUsage()
-                    }
-                }
-            }
-
-            override fun onConversationCleared(conversation: Conversation) {
-                if (conversation.id == this@ClaudeMainPanel.conversation.id) {
-                    ApplicationManager.getApplication().invokeLater {
-                        messageListPanel.clearMessages()
-                        updateContextUsage()
-                    }
-                }
-            }
-        })
-
-        // Sync toggles with settings when changed
-        thinkingToggle.addActionListener {
-            settings.extendedThinkingDefault = thinkingToggle.isSelected
-        }
-        contextToggle.addActionListener {
-            settings.shareFileContext = contextToggle.isSelected
-        }
-        autoAcceptToggle.addActionListener {
-            settings.autoAcceptDefault = autoAcceptToggle.isSelected
-        }
+        conversationService.addListener(conversationListener)
     }
 
     private fun loadConversation() {
@@ -396,6 +372,7 @@ class ClaudeMainPanel(
         conversation.messages.forEach { message ->
             messageListPanel.addMessage(message)
         }
+        syncContextUsage() // Added this line based on the instruction
         updateChatTitleButton()
     }
 
@@ -504,21 +481,22 @@ class ClaudeMainPanel(
             override fun mouseClicked(e: MouseEvent) {
                 if (e.clickCount == 1) {
                     val index = conversationList.locationToIndex(e.point)
-                    if (index >= 0) {
+                    if (index != -1) {
                         val cellBounds = conversationList.getCellBounds(index, index)
-                        if (cellBounds != null) {
-                            // Check if click is on delete button (right side)
-                            val deleteButtonX = cellBounds.x + cellBounds.width - 30
-                            if (e.x > deleteButtonX) {
-                                val conv = listModel.getElementAt(index)
-                                popup.cancel()
-                                deleteConversation(conv)
-                                return
-                            }
+                        
+                        // Check if click is on delete button (right side)
+                        val deleteButtonX = cellBounds.x + cellBounds.width - 30
+                        if (e.x > deleteButtonX) {
+                            val selected = listModel.getElementAt(index)
+                            popup.cancel()
+                            deleteConversation(selected)
+                            return
                         }
-                        val conv = listModel.getElementAt(index)
+                        
+                        // Otherwise open in new tab
+                        val selected = listModel.getElementAt(index)
                         popup.cancel()
-                        switchToConversation(conv)
+                        openConversationInTab(selected)
                     }
                 }
             }
@@ -527,6 +505,12 @@ class ClaudeMainPanel(
         popup.showUnderneathOf(chatTitleButton)
     }
 
+    private fun openConversationInTab(conv: Conversation) {
+        val toolWindow = com.intellij.openapi.wm.ToolWindowManager.getInstance(project)
+            .getToolWindow("AchaClaude") ?: return
+        
+        ClaudeToolWindowFactory.addChatTab(project, toolWindow, conv, true)
+    }
     /**
      * Custom cell renderer for conversation list in dropdown
      */
@@ -627,7 +611,7 @@ class ClaudeMainPanel(
                 val useApi = settings.apiKey.isNotBlank() && !useCliMode
 
                 // Build context
-                val contextPrompt = if (contextToggle.isSelected) {
+                val contextPrompt = if (settings.shareFileContext) {
                     fileContextService.buildContextPrompt()
                 } else null
 
@@ -645,7 +629,7 @@ class ClaudeMainPanel(
                     apiService.sendMessage(
                         messages = conversation.messages,
                         systemPrompt = systemPrompt,
-                        extendedThinking = thinkingToggle.isSelected
+                        extendedThinking = settings.extendedThinkingDefault
                     ) { event ->
                         ApplicationManager.getApplication().invokeLater {
                             event.delta?.text?.let { text ->
@@ -673,6 +657,7 @@ class ClaudeMainPanel(
                         ApplicationManager.getApplication().invokeLater {
                             messageListPanel.hideTypingIndicator()
                             conversationService.addMessage(conversation.id, response)
+                            syncContextUsage()
                             // Ensure processing state is reset
                             isProcessing = false
                             currentJob = null
@@ -768,5 +753,6 @@ class ClaudeMainPanel(
     override fun dispose() {
         currentJob?.cancel()
         scope.cancel()
+        conversationService.removeListener(conversationListener)
     }
 }

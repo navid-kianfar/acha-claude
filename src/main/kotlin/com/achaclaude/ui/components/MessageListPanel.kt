@@ -1,10 +1,10 @@
 package com.achaclaude.ui.components
 
-import com.achaclaude.models.Message
-import com.achaclaude.models.MessageRole
+import com.achaclaude.models.*
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.project.Project
 import com.intellij.ui.JBColor
+import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
 import java.awt.*
 import javax.swing.*
@@ -19,6 +19,20 @@ class MessageListPanel(
         layout = BoxLayout(this, BoxLayout.Y_AXIS)
         border = JBUI.Borders.empty(8)
         background = JBColor.background()
+        isOpaque = false
+    }
+
+    private val scrollPane = JBScrollPane(messagesContainer).apply {
+        border = null
+        viewport.isOpaque = false
+        isOpaque = false
+        verticalScrollBar.unitIncrement = 16
+        horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+    }
+
+    private val persistentStepsPanel = StepsPanel().apply {
+        isVisible = false
+        border = JBUI.Borders.customLine(JBUI.CurrentTheme.CustomFrameDecorations.separatorForeground(), 1, 0, 0, 0)
     }
 
     private var typingIndicator: JPanel? = null
@@ -40,7 +54,9 @@ class MessageListPanel(
     init {
         layout = BorderLayout()
         background = JBColor.background()
-        add(messagesContainer, BorderLayout.NORTH)
+        isOpaque = false
+        add(scrollPane, BorderLayout.CENTER)
+        add(persistentStepsPanel, BorderLayout.SOUTH)
     }
 
     fun addMessage(message: Message) {
@@ -63,31 +79,34 @@ class MessageListPanel(
     fun clearMessages() {
         messagesContainer.removeAll()
         streamingBubble = null
+        persistentStepsPanel.updateSteps(emptyList())
+        persistentStepsPanel.isVisible = false
         revalidate()
         repaint()
     }
 
     fun showTypingIndicator() {
-        if (typingIndicator != null) return
+        if (typingIndicator == null) {
+            typingIndicator = createTypingIndicator()
+            messagesContainer.add(typingIndicator)
 
-        typingIndicator = createTypingIndicator()
-        messagesContainer.add(typingIndicator)
+            // Also create a streaming bubble for incoming content
+            val streamingMessage = Message(
+                role = MessageRole.ASSISTANT,
+                content = ""
+            )
+            streamingBubble = MessageBubble(project, streamingMessage).apply {
+                alignmentX = Component.LEFT_ALIGNMENT
+                isVisible = false  // Hidden until content starts arriving
+            }
+            messagesContainer.add(streamingBubble)
+            messagesContainer.add(Box.createVerticalStrut(8))
 
-        // Also create a streaming bubble for incoming content
-        val streamingMessage = Message(
-            role = MessageRole.ASSISTANT,
-            content = ""
-        )
-        streamingBubble = MessageBubble(project, streamingMessage).apply {
-            alignmentX = Component.LEFT_ALIGNMENT
-            isVisible = false  // Hidden until content starts arriving
+            persistentStepsPanel.isVisible = true // Show steps panel when typing starts
+            revalidate()
+            repaint()
+            scrollToBottom()
         }
-        messagesContainer.add(streamingBubble)
-        messagesContainer.add(Box.createVerticalStrut(8))
-
-        revalidate()
-        repaint()
-        scrollToBottom()
     }
 
     fun hideTypingIndicator() {
@@ -97,6 +116,9 @@ class MessageListPanel(
         typingIndicator?.let {
             messagesContainer.remove(it)
             typingIndicator = null
+            // We keep the steps visible if they were present, or hide if desired.
+            // Antigravity often keeps the last status or collapses.
+            // For now, let's keep it visible until the next message starts or it is cleared.
             revalidate()
             repaint()
         }
@@ -117,6 +139,14 @@ class MessageListPanel(
     fun appendThinkingToLastMessage(thinking: String) {
         streamingBubble?.appendThinking(thinking)
         scrollToBottom()
+    }
+
+    fun updateStepsToLastMessage(steps: List<com.achaclaude.models.Step>) {
+        persistentStepsPanel.updateSteps(steps)
+        persistentStepsPanel.isVisible = steps.isNotEmpty()
+        if (persistentStepsPanel.isVisible) {
+            scrollToBottom()
+        }
     }
 
     private fun createTypingIndicator(): JPanel {
@@ -140,38 +170,11 @@ class MessageListPanel(
                 // Typing bubble
                 val typingBubble = JPanel(BorderLayout()).apply {
                     isOpaque = true
-                    background = JBColor(Color(0xF5F5F7), Color(0x2B2D30))
+                    background = JBColor(Color(0xF9F9F9), Color(0x212121))
                     border = JBUI.Borders.compound(
-                        RoundedBorder(12, JBColor(Color(0xE0E0E3), Color(0x43454A))),
+                        RoundedBorder(12, JBColor(Color(0xEAEAEA), Color(0x303030))),
                         JBUI.Borders.empty(12, 14)
                     )
-
-                    // Header with Claude purple indicator
-                    val header = JPanel(FlowLayout(FlowLayout.LEFT, 6, 0)).apply {
-                        isOpaque = false
-                        border = JBUI.Borders.emptyBottom(8)
-
-                        // Purple circle indicator
-                        add(object : JPanel() {
-                            init {
-                                preferredSize = Dimension(8, 8)
-                                isOpaque = false
-                            }
-                            override fun paintComponent(g: Graphics) {
-                                super.paintComponent(g)
-                                val g2 = g as Graphics2D
-                                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-                                g2.color = claudePurple
-                                g2.fillOval(0, 0, 8, 8)
-                            }
-                        })
-
-                        add(JLabel("Claude").apply {
-                            font = font.deriveFont(Font.BOLD, 11f)
-                            foreground = JBColor.foreground()
-                        })
-                    }
-                    add(header, BorderLayout.NORTH)
 
                     // Loading content with activity indicator
                     val loadingPanel = JPanel(FlowLayout(FlowLayout.LEFT, 8, 0)).apply {

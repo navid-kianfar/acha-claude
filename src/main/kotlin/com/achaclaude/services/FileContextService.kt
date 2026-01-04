@@ -78,46 +78,44 @@ class FileContextService(private val project: Project) {
         return ReadAction.compute<List<FileReference>, Throwable> {
             val scope = GlobalSearchScope.projectScope(project)
             val basePath = project.basePath ?: ""
-
-            // If query is empty, show all project files (not just open ones)
-            if (query.isBlank()) {
-                val allFiles = mutableListOf<FileReference>()
-
-                // First add open files at the top
-                getOpenFiles().forEach { file ->
-                    val relativePath = getRelativePath(file.path, basePath)
-                    allFiles.add(FileReference(file.path, relativePath))
+            val results = mutableListOf<FileReference>()
+            
+            // 1. Add matching open files first (high priority)
+            val openFiles = getOpenFiles()
+            openFiles.forEach { file ->
+                val relativePath = getRelativePath(file.path, basePath)
+                if (query.isBlank() || relativePath.contains(query, ignoreCase = true)) {
+                    results.add(FileReference(file.path, relativePath))
                 }
+            }
+            
+            if (results.size >= maxResults) return@compute results.take(maxResults)
 
-                // Then add other project files
-                FilenameIndex.getAllFilenames(project)
-                    .take(maxResults * 2)
-                    .forEach { filename ->
-                        FilenameIndex.getVirtualFilesByName(filename, scope)
-                            .filter { !it.path.contains("/build/") && !it.path.contains("/.gradle/") }
-                            .forEach { file ->
-                                val relativePath = getRelativePath(file.path, basePath)
-                                if (allFiles.none { it.path == file.path }) {
-                                    allFiles.add(FileReference(file.path, relativePath))
-                                }
+            // 2. Search project-wide using ProjectFileIndex for path-aware matching
+            val fileIndex = com.intellij.openapi.roots.ProjectFileIndex.getInstance(project)
+            fileIndex.iterateContent { fileOrDir ->
+                if (fileOrDir.isValid) {
+                    val path = fileOrDir.path
+                    // Skip build, .gradle, and .git directories
+                    if (!path.contains("/build/") && !path.contains("/.gradle/") && !path.contains("/.git/")) {
+                        var relativePath = getRelativePath(path, basePath)
+                        if (fileOrDir.isDirectory) {
+                            relativePath = "$relativePath/"
+                        }
+                        
+                        if (query.isBlank() || relativePath.contains(query, ignoreCase = true)) {
+                            // Avoid duplicates with open files
+                            if (results.none { it.path == path }) {
+                                results.add(FileReference(path, relativePath))
                             }
+                        }
                     }
-
-                return@compute allFiles.take(maxResults)
+                }
+                // Continue iteration until we have enough results
+                results.size < maxResults * 2
             }
 
-            val matchingFiles = FilenameIndex.getAllFilenames(project)
-                .filter { it.contains(query, ignoreCase = true) }
-                .take(maxResults * 2)
-
-            matchingFiles.flatMap { filename ->
-                FilenameIndex.getVirtualFilesByName(filename, scope)
-                    .filter { !it.path.contains("/build/") && !it.path.contains("/.gradle/") }
-                    .map { file ->
-                        val relativePath = getRelativePath(file.path, basePath)
-                        FileReference(file.path, relativePath)
-                    }
-            }.distinctBy { it.path }.take(maxResults)
+            results.distinctBy { it.path }.take(maxResults)
         }
     }
 

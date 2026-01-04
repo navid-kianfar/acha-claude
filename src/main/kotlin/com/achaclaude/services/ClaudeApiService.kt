@@ -196,9 +196,25 @@ class ClaudeApiService(private val project: Project) {
 
         return try {
             val error = json.decodeFromString<ApiError>(errorBody)
-            error.error.message
+            val message = error.error.message
+            
+            // Helpful translations for common errors
+            when {
+                message.contains("rate_limit", ignoreCase = true) -> 
+                    "Rate limit reached. Please wait a moment before trying again."
+                message.contains("context_length", ignoreCase = true) || message.contains("too many tokens", ignoreCase = true) ->
+                    "Context limit reached. Try clearing the conversation or removing large files from context."
+                message.contains("overloaded", ignoreCase = true) ->
+                    "Claude is currently overloaded. Please try again in a few seconds."
+                else -> message
+            }
         } catch (e: Exception) {
-            errorBody
+            // Check raw body for common error codes if JSON parsing fails
+            when {
+                errorBody.contains("rate_limit", ignoreCase = true) -> "Rate limit reached."
+                errorBody.contains("overloaded", ignoreCase = true) -> "Claude is currently overloaded."
+                else -> errorBody.take(200)
+            }
         }
     }
 

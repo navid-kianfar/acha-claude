@@ -8,32 +8,46 @@ import com.intellij.openapi.wm.ToolWindowFactory
 import com.intellij.ui.content.ContentFactory
 
 class ClaudeToolWindowFactory : ToolWindowFactory, DumbAware {
-
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
-        val contentManager = toolWindow.contentManager
-        val contentFactory = ContentFactory.getInstance()
-
         val conversationService = ConversationService.getInstance(project)
-
-        // Use existing conversation or create new one only if none exist
         val conversation = conversationService.getCurrentConversation()
             ?: conversationService.getAllConversations().firstOrNull()
             ?: conversationService.createConversation()
 
-        conversationService.setCurrentConversation(conversation)
-
-        val panel = ClaudeMainPanel(project, conversation)
-
-        val content = contentFactory.createContent(
-            panel,
-            "Chat",
-            false
-        )
-        content.isCloseable = false
-        content.setDisposer(panel)
-
-        contentManager.addContent(content)
+        addChatTab(project, toolWindow, conversation, true)
     }
 
     override fun shouldBeAvailable(project: Project): Boolean = true
+
+    companion object {
+        fun addChatTab(project: Project, toolWindow: ToolWindow, conversation: com.achaclaude.models.Conversation, select: Boolean = true) {
+            val contentManager = toolWindow.contentManager
+            
+            // Check if tab already exists
+            val existing = contentManager.contents.find { 
+                (it.component as? ClaudeMainPanel)?.conversationId == conversation.id
+            }
+
+            if (existing != null) {
+                if (select) contentManager.setSelectedContent(existing)
+                return
+            }
+
+            val panel = ClaudeMainPanel(project, conversation)
+            val contentFactory = ContentFactory.getInstance()
+            
+            val title = conversation.title.ifEmpty { 
+                conversation.messages.firstOrNull { it.role == com.achaclaude.models.MessageRole.USER }
+                    ?.content?.take(15) ?: "New Chat" 
+            }
+            val content = contentFactory.createContent(panel, title, false)
+            content.isCloseable = true
+            content.setDisposer(panel)
+            
+            contentManager.addContent(content)
+            if (select) {
+                contentManager.setSelectedContent(content)
+            }
+        }
+    }
 }

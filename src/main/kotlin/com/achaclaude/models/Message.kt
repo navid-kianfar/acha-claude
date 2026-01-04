@@ -12,7 +12,17 @@ data class Message(
     val thinkingTokens: Int = 0,
     val timestamp: Long = System.currentTimeMillis(),
     val fileReferences: List<FileReference> = emptyList(),
-    val codeBlocks: List<CodeBlock> = emptyList()
+    val codeBlocks: List<CodeBlock> = emptyList(),
+    val steps: List<Step> = emptyList()
+)
+
+@Serializable
+data class Step(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val details: String? = null,
+    val status: StepStatus = StepStatus.IN_PROGRESS,
+    val timestamp: Long = System.currentTimeMillis()
 )
 
 @Serializable

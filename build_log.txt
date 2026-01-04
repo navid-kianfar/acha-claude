@@ -1,0 +1,185 @@
+> Task :clean
+> Task :initializeIntelliJPlugin
+> Task :checkKotlinGradlePluginConfigurationErrors
+
+> Task :patchPluginXml
+[gradle-intellij-plugin :patchPluginXml] Patching plugin.xml: value of 'description[
+        AI-powered coding assistant for JetBrains IDEs powered by Claude.
+
+        Features:
+        • Natural language coding assistance
+        • AI-powered code completion
+        • Intelligent code suggestions with inline diffs
+        • Plan review and editing before execution
+        • @-mention files and symbols
+        • Extended thinking mode
+        • CLI and API support
+        • Multiple conversation tabs
+        • Full conversation history
+    ]' tag will be set to '<h2>AchaClaude - AI Coding Assistant</h2>
+<p>AI-powered coding assistant with native IDE integration powered by Claude.</p>
+<ul>
+    <li>Natural language coding assistance</li>
+    <li>Intelligent code suggestions with inline diffs</li>
+    <li>Plan review and execution</li>
+    <li>File and symbol @-mentions</li>
+    <li>Extended thinking mode</li>
+    <li>Conversation history</li>
+</ul>'
+
+> Task :verifyPluginConfiguration
+[gradle-intellij-plugin :verifyPluginConfiguration] The following plugin configuration issues were found:
+- The Kotlin Coroutines library should not be added explicitly to the project as it is already provided with the IntelliJ Platform.
+See: https://jb.gg/intellij-platform-versions
+
+> Task :processResources
+
+> Task :compileKotlin
+w: file:///Users/aslan_nejad/Desktop/jetbrains/acha-claude/src/main/kotlin/com/achaclaude/actions/TriggerCompletionAction.kt:53:13 Variable 'linePrefix' is never used
+w: file:///Users/aslan_nejad/Desktop/jetbrains/acha-claude/src/main/kotlin/com/achaclaude/completion/ClaudeCompletionContributor.kt:85:46 Parameter 'ctx' is never used, could be renamed to _
+w: file:///Users/aslan_nejad/Desktop/jetbrains/acha-claude/src/main/kotlin/com/achaclaude/completion/ClaudeCompletionContributor.kt:130:9 Parameter 'prefix' is never used
+w: file:///Users/aslan_nejad/Desktop/jetbrains/acha-claude/src/main/kotlin/com/achaclaude/services/FileContextService.kt:29:54 Condition 'editor != null' is always 'true'
+w: file:///Users/aslan_nejad/Desktop/jetbrains/acha-claude/src/main/kotlin/com/achaclaude/ui/components/ChatInputPanel.kt:227:35 Parameter 'e' is never used
+w: file:///Users/aslan_nejad/Desktop/jetbrains/acha-claude/src/main/kotlin/com/achaclaude/ui/components/ChatInputPanel.kt:357:17 Variable 'files' is never used
+w: file:///Users/aslan_nejad/Desktop/jetbrains/acha-claude/src/main/kotlin/com/achaclaude/ui/components/MessageBubble.kt:203:45 Parameter 'index' is never used, could be renamed to _
+w: file:///Users/aslan_nejad/Desktop/jetbrains/acha-claude/src/main/kotlin/com/achaclaude/ui/components/MessageBubble.kt:310:34 There is more than one label with such a name in this scope
+w: file:///Users/aslan_nejad/Desktop/jetbrains/acha-claude/src/main/kotlin/com/achaclaude/util/DiffParser.kt:28:21 Variable 'newStart' is never used
+w: file:///Users/aslan_nejad/Desktop/jetbrains/acha-claude/src/main/kotlin/com/achaclaude/util/DiffParser.kt:29:21 Variable 'newCount' is never used
+
+> Task :compileJava NO-SOURCE
+> Task :classes
+> Task :instrumentCode
+> Task :classpathIndexCleanup
+> Task :instrumentedJar
+> Task :jar
+> Task :prepareSandbox
+
+> Task :buildSearchableOptions
+CompileCommand: exclude com/intellij/openapi/vfs/impl/FilePartNodeRoot.trieDescend bool exclude = true
+2026-01-04 07:35:54,452 [    204]   WARN - #c.i.s.ComponentManagerImpl - `preload=true` must be used only for core services (service=com.jetbrains.rdserver.statistics.BackendStatisticsManager, plugin=com.jetbrains.codeWithMe)
+2026-01-04 07:35:54,639 [    391]   WARN - #c.i.u.n.s.ConfirmingTrustManager - Received an empty list of custom trusted root certificates from the system. Check log above for possible errors, enable debug logging in category 'org.jetbrains.nativecerts' for more information
+2026-01-04 07:35:54,750 [    502]   WARN - #c.i.s.ComponentManagerImpl - com.intellij.psi.search.FilenameIndex initializer requests com.intellij.ide.plugins.PluginUtil instance
+2026-01-04 07:35:55,397 [   1149] SEVERE - #c.i.o.a.i.CoroutineExceptionHandlerImpl - Unhandled exception in [CoroutineId(112), "coroutine#112":StandaloneCoroutine{Cancelling}@3ab65e67, Dispatchers.Default]
+java.util.ConcurrentModificationException
+	at java.base/java.util.ArrayList$Itr.checkForComodification(ArrayList.java:1013)
+	at java.base/java.util.ArrayList$Itr.next(ArrayList.java:967)
+	at java.base/jdk.internal.reflect.GeneratedMethodAccessor11.invoke(Unknown Source)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:568)
+	at com.b.I.b.b.s.b(s.java:191)
+	at com.b.I.b.b.s.b(s.java:135)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:568)
+	at com.b.I.b.Q.invokeSuspend(Q.java:18)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:108)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:584)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:793)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:697)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:684)
+2026-01-04 07:35:55,398 [   1150] SEVERE - #c.i.o.a.i.CoroutineExceptionHandlerImpl - IntelliJ IDEA 2023.3  Build #IC-233.11799.241
+2026-01-04 07:35:55,398 [   1150] SEVERE - #c.i.o.a.i.CoroutineExceptionHandlerImpl - JDK: 17.0.9; VM: OpenJDK 64-Bit Server VM; Vendor: JetBrains s.r.o.
+2026-01-04 07:35:55,399 [   1151] SEVERE - #c.i.o.a.i.CoroutineExceptionHandlerImpl - OS: Mac OS X
+2026-01-04 07:35:55,400 [   1152] SEVERE - #c.i.o.a.i.CoroutineExceptionHandlerImpl - Last Action: 
+Exception in thread "DefaultDispatcher-worker-11 @coroutine#112" java.util.ConcurrentModificationException
+	at java.base/java.util.ArrayList$Itr.checkForComodification(ArrayList.java:1013)
+	at java.base/java.util.ArrayList$Itr.next(ArrayList.java:967)
+	at java.base/jdk.internal.reflect.GeneratedMethodAccessor11.invoke(Unknown Source)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:568)
+	at com.b.I.b.b.s.b(s.java:191)
+	at com.b.I.b.b.s.b(s.java:135)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:568)
+	at com.b.I.b.Q.invokeSuspend(Q.java:18)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:108)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:584)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:793)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:697)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:684)
+	Suppressed: kotlinx.coroutines.internal.DiagnosticCoroutineContextException: [CoroutineId(112), "coroutine#112":StandaloneCoroutine{Cancelling}@3ab65e67, Dispatchers.Default]
+2026-01-04 07:35:55,449 [   1201]   WARN - #c.i.s.ComponentManagerImpl - org.zmlx.hg4idea.provider.HgChangeProvider initializer requests com.intellij.openapi.vcs.FileStatusFactory instance
+2026-01-04 07:35:56,647 [   2399]   WARN - #c.i.s.ComponentManagerImpl - com.intellij.codeInsight.daemon.LineMarkerProviders initializer requests com.intellij.codeInsight.daemon.LineMarkerProviders instance
+2026-01-04 07:35:57,410 [   3162]   WARN - #c.i.s.ComponentManagerImpl - com.intellij.psi.LanguageSubstitutors initializer requests com.intellij.psi.LanguageSubstitutors instance
+2026-01-04 07:35:58,673 [   4425]   WARN - #c.i.s.ComponentManagerImpl - com.intellij.psi.codeStyle.CodeStyleSettingsCustomizable initializer requests com.intellij.util.LocaleSensitiveApplicationCacheService instance
+2026-01-04 07:35:59,371 [   5123]   WARN - #c.i.u.j.JBCefApp - JCEF is manually disabled in headless env via 'ide.browser.jcef.headless.enabled=false'
+Found 206 configurables
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/textmate.jar/search/textmate.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/markdown.jar/search/markdown.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/IntelliLang.jar/search/IntelliLang.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/eclipse.jar/search/eclipse.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/tasks-core.jar/search/tasks-core.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/sh.jar/search/sh.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/instrumented-acha-claude-1.6.0.jar/search/instrumented-acha-claude-1.6.0.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/java-coverage.jar/search/java-coverage.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/java-impl.jar!/search/java-impl.jar!.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/javaFX.jar!/search/javaFX.jar!.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/searchEverywhereMl.jar/search/searchEverywhereMl.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/idea-junit.jar!/search/idea-junit.jar!.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/uiDesigner.jar/search/uiDesigner.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/javaFX.jar/search/javaFX.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/dev.jar/search/dev.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/space.jar/search/space.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/cwm-plugin-terminal.jar/search/cwm-plugin-terminal.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/vcs-svn.jar/search/vcs-svn.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/byteCodeViewer.jar/search/byteCodeViewer.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/testng-plugin.jar!/search/testng-plugin.jar!.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/marketplace.jar/search/marketplace.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/maven.jar/search/maven.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/copyright.jar/search/copyright.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/maven.jar!/search/maven.jar!.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/Groovy.jar/search/Groovy.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/terminal.jar/search/terminal.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/gradle-java.jar/search/gradle-java.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/performanceTesting-async.jar/search/performanceTesting-async.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/properties.jar/search/properties.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/java-impl.jar/search/java-impl.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/app-client.jar/search/app-client.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/html-tools.jar/search/html-tools.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/vcs-perforce.jar/search/vcs-perforce.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/java-debugger-streams.jar/search/java-debugger-streams.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/gradle.jar/search/gradle.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/testng-plugin.jar/search/testng-plugin.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/grazie.jar/search/grazie.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/qodana.jar/search/qodana.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/app.jar/search/app.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/completionMlRanking.jar/search/completionMlRanking.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/java-decompiler.jar/search/java-decompiler.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/vcs-hg.jar/search/vcs-hg.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/performanceTesting.jar/search/performanceTesting.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/vcs-gitlab.jar/search/vcs-gitlab.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/cwm-common.jar/search/cwm-common.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/java-i18n.jar/search/java-i18n.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/Groovy.jar!/search/Groovy.jar!.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/emojipicker.jar/search/emojipicker.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/toml.jar/search/toml.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/platform-ijent-impl.jar/search/platform-ijent-impl.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/idea-junit.jar/search/idea-junit.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/yaml.jar/search/yaml.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/packageChecker.jar/search/packageChecker.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/platform-tracing-ide.jar/search/platform-tracing-ide.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/editorconfig.jar/search/editorconfig.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/vcs-github.jar/search/vcs-github.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/platform-langInjection.jar/search/platform-langInjection.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/platform-images.jar/search/platform-images.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/vcs-git.jar/search/vcs-git.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/kotlin-plugin.jar/search/kotlin-plugin.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/modules.jar/search/modules.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/indexing-shared.jar/search/indexing-shared.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/featuresTrainer.jar/search/featuresTrainer.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/kotlin-plugin.jar!/search/kotlin-plugin.jar!.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/cwm-host.jar/search/cwm-host.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/gradle-java-maven.jar/search/gradle-java-maven.jar.searchableOptions.xml
+Output written to /Users/aslan_nejad/Desktop/jetbrains/acha-claude/build/searchableOptions/settingsSync.jar/search/settingsSync.jar.searchableOptions.xml
+Searchable options index builder completed
+
+> Task :jarSearchableOptions
+> Task :buildPlugin
+
+BUILD SUCCESSFUL in 10s
+15 actionable tasks: 15 executed

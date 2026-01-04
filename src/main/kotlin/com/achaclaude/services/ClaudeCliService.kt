@@ -235,7 +235,6 @@ class ClaudeCliService(private val project: Project) {
                 cliPath,
                 "-p",  // Non-interactive, print response and exit (short flag)
                 "--permission-mode", "bypassPermissions",  // Skip permission prompts for IDE integration
-                "--cwd", projectPath,  // Restrict to project directory - prevents access outside project
                 fullPrompt
             )
 
@@ -302,8 +301,20 @@ class ClaudeCliService(private val project: Project) {
             logger.info("CLI exited with code: $exitCode, response length: ${responseBuilder.length}")
 
             if (exitCode != 0 && responseBuilder.isEmpty()) {
-                val errorMsg = errorBuilder.toString().ifEmpty { "CLI exited with code $exitCode" }
-                logger.error("CLI error: $errorMsg")
+                val rawError = errorBuilder.toString().ifEmpty { "CLI exited with code $exitCode" }
+                
+                // Parse common CLI errors for better UX
+                val errorMsg = when {
+                    rawError.contains("rate limit", ignoreCase = true) || rawError.contains("429") ->
+                        "Claude Code rate limit reached. Please wait a few minutes."
+                    rawError.contains("context length", ignoreCase = true) || rawError.contains("too many tokens", ignoreCase = true) ->
+                        "Context limit reached. Try clearing the chat or reducing the number of files in context."
+                    rawError.contains("not logged in", ignoreCase = true) || rawError.contains("auth", ignoreCase = true) ->
+                        "Claude Code authentication error. Please run 'claude login' in your terminal."
+                    else -> rawError
+                }
+                
+                logger.error("CLI error: $rawError")
                 return@withContext Result.failure(Exception(errorMsg))
             }
 
