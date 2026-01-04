@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.achaclaude"
-version = "1.9.8"
+version = "1.9.9"
 
 repositories {
     mavenCentral()
@@ -76,6 +76,15 @@ tasks {
         """.trimIndent())
 
         changeNotes.set("""
+            <b>Version 1.9.9</b><br>
+            <ul>
+                <li>New: Syntax highlighting for 15+ languages (Kotlin, Java, Python, JS/TS, Rust, Go, etc.)</li>
+                <li>New: GitHub-style task lists with checkboxes (- [ ] and - [x])</li>
+                <li>New: Diff code blocks with +/- line highlighting</li>
+                <li>New: Terminal blocks with macOS-style header and ANSI color support</li>
+                <li>New: Theme-aware syntax colors (adapts to light/dark mode)</li>
+                <li>Improved: Code blocks now show language label header</li>
+            </ul>
             <b>Version 1.9.8</b><br>
             <ul>
                 <li>Fixed: Duplicate message bubbles during streaming - no more extra bubbles before/after response</li>
