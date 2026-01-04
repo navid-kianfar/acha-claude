@@ -24,7 +24,8 @@ class MessageBubble(
     private val project: Project,
     private val message: Message,
     private val onRetry: (() -> Unit)? = null,
-    private val onFeedback: ((Boolean) -> Unit)? = null
+    private val onFeedback: ((Boolean) -> Unit)? = null,
+    private val onUndo: (() -> Unit)? = null
 ) : JPanel() {
 
     private lateinit var contentLabel: JEditorPane
@@ -67,17 +68,11 @@ class MessageBubble(
 
             val bubblePanel = createBubblePanel(isUser)
 
-            // Constraints: All messages left-aligned (stacked) with 85% max width
-            // GridBagLayout with weights ensures it doesn't expand past 85%
+            // Constraints: All messages full width
             gbc.gridx = 0
-            gbc.weightx = 0.85
-            gbc.fill = GridBagConstraints.BOTH // Allow internal components to wrap based on this width
+            gbc.weightx = 1.0
+            gbc.fill = GridBagConstraints.BOTH
             add(bubblePanel, gbc)
-
-            gbc.gridx = 1
-            gbc.weightx = 0.15
-            gbc.fill = GridBagConstraints.NONE
-            add(Box.createHorizontalGlue(), gbc)
         }
     }
 
@@ -101,10 +96,8 @@ class MessageBubble(
                 updateContent()
                 add(this@MessageBubble.contentLabel, BorderLayout.CENTER)
 
-                // Action bar for assistant messages only
-                if (message.role == MessageRole.ASSISTANT) {
-                    add(createActionBar(), BorderLayout.SOUTH)
-                }
+                // Action bar for all messages
+                add(createActionBar(isUser), BorderLayout.SOUTH)
             }
             add(contentWrapper, BorderLayout.CENTER)
         }
@@ -156,36 +149,42 @@ class MessageBubble(
         }
     }
 
-    private fun createActionBar(): JPanel {
+    private fun createActionBar(isUser: Boolean = false): JPanel {
         return JPanel(FlowLayout(FlowLayout.LEFT, 4, 0)).apply {
             isOpaque = false
-            border = JBUI.Borders.emptyTop(10)
+            border = JBUI.Borders.emptyTop(if (isUser) 6 else 10)
 
             // Copy button
-            val copyButton = createActionButton(AllIcons.Actions.Copy, "Copy") {}
-            copyButton.addActionListener {
+            val copyButton = createActionButton(AllIcons.Actions.Copy, "Copy") { btn ->
                 val textToCopy = contentBuilder.toString()
                 val clipboard = Toolkit.getDefaultToolkit().systemClipboard
                 clipboard.setContents(java.awt.datatransfer.StringSelection(textToCopy), null)
-                showCopyFeedback(copyButton)
+                showCopyFeedback(btn)
             }
             add(copyButton)
 
-            // Thumbs up
-            add(createActionButton(AllIcons.Actions.Checked, "Good") {
-                onFeedback?.invoke(true)
-            })
-
-            // Thumbs down
-            add(createActionButton(AllIcons.Actions.Cancel, "Bad") {
-                onFeedback?.invoke(false)
-            })
-
-            // Retry button
-            if (onRetry != null) {
-                add(createActionButton(AllIcons.Actions.Refresh, "Retry") {
-                    onRetry.invoke()
+            if (isUser) {
+                // Undo button for user messages
+                add(createActionButton(AllIcons.Actions.Undo, "Undo changes from this point") { _ ->
+                    onUndo?.invoke()
                 })
+            } else {
+                // Thumbs up
+                add(createActionButton(AllIcons.Actions.Checked, "Good") { _ ->
+                    onFeedback?.invoke(true)
+                })
+
+                // Thumbs down
+                add(createActionButton(AllIcons.Actions.Cancel, "Bad") { _ ->
+                    onFeedback?.invoke(false)
+                })
+
+                // Retry button
+                if (onRetry != null) {
+                    add(createActionButton(AllIcons.Actions.Refresh, "Retry") { _ ->
+                        onRetry.invoke()
+                    })
+                }
             }
 
             // Code block copy buttons
@@ -243,7 +242,7 @@ class MessageBubble(
         }
     }
 
-    private fun createActionButton(icon: Icon, tooltip: String, action: () -> Unit): JButton {
+    private fun createActionButton(icon: Icon, tooltip: String, action: (JButton) -> Unit): JButton {
         return JButton(icon).apply {
             toolTipText = tooltip
             preferredSize = JBUI.size(26, 26)
@@ -265,7 +264,7 @@ class MessageBubble(
                 }
             })
             
-            addActionListener { action() }
+            addActionListener { action(this) }
         }
     }
 

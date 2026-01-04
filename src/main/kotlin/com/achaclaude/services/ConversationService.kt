@@ -84,7 +84,7 @@ class ConversationService(private val project: Project) : PersistentStateCompone
 
         // Update title after first user message
         if (conversation.messages.size == 1 && message.role == MessageRole.USER) {
-            // Could update title here
+            conversation.title = conversation.generateTitle()
         }
 
         notifyMessageAdded(conversation, message)

@@ -376,6 +376,36 @@ class ClaudeCliService(private val project: Project) {
         }
     }
 
+    /**
+     * Execute 'claude undo' to rollback last turn's changes
+     */
+    suspend fun executeUndo(): Result<Unit> = withContext(Dispatchers.IO) {
+        val cliPath = getCliPath() ?: return@withContext Result.failure(Exception("CLI not found"))
+        val projectPath = project.basePath ?: "."
+
+        try {
+            val process = ProcessBuilder(cliPath, "undo")
+                .directory(File(projectPath))
+                .redirectErrorStream(true)
+                .start()
+
+            val completed = process.waitFor(30, TimeUnit.SECONDS)
+            if (!completed) {
+                process.destroyForcibly()
+                return@withContext Result.failure(Exception("Undo timed out"))
+            }
+
+            if (process.exitValue() == 0) {
+                Result.success(Unit)
+            } else {
+                val error = process.inputStream.bufferedReader().readText()
+                Result.failure(Exception(error.ifEmpty { "Undo failed with exit code ${process.exitValue()}" }))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     companion object {
         fun getInstance(project: Project): ClaudeCliService {
             return project.getService(ClaudeCliService::class.java)

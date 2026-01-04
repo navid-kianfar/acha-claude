@@ -95,7 +95,8 @@ class ClaudeMainPanel(
         messageListPanel = MessageListPanel(
             project = project,
             onRetry = { retryLastMessage() },
-            onFeedback = { positive -> handleFeedback(positive) }
+            onFeedback = { positive -> handleFeedback(positive) },
+            onUndo = { message -> undoChanges(message) }
         )
 
         chatInputPanel = ChatInputPanel(project, onModelChange = { model ->
@@ -153,13 +154,6 @@ class ClaudeMainPanel(
         
         ApplicationManager.getApplication().invokeLater {
             chatInputPanel.updateContextUsage(currentContextTokens, maxContextTokens)
-            
-            // Keep the header label as fallback or secondary info
-            if (currentContextTokens > 0) {
-                contextUsageLabel.text = "${currentContextTokens} / ${maxContextTokens / 1000}k"
-            } else {
-                contextUsageLabel.text = ""
-            }
         }
     }
 
@@ -193,16 +187,14 @@ class ClaudeMainPanel(
     private fun createHeader(): JPanel {
         return JPanel(BorderLayout()).apply {
             isOpaque = true
-            border = JBUI.Borders.compound(
-                JBUI.Borders.customLine(JBColor.border(), 0, 0, 1, 0),
-                JBUI.Borders.empty(8, 12)
-            )
-            background = JBColor.namedColor("ToolWindow.HeaderTab.selectedBackground", JBColor.background())
+            // Use a very subtle, clean border and background
+            border = JBUI.Borders.customLine(JBColor.border(), 0, 0, 1, 0)
+            background = JBColor.namedColor("Editor.background", JBColor.background())
 
-            // Left: Chat title dropdown with history access
-            val leftPanel = JPanel(FlowLayout(FlowLayout.LEFT, 8, 0)).apply {
+            // Left: Chat title dropdown and new chat
+            val leftPanel = JPanel(FlowLayout(FlowLayout.LEFT, 4, 0)).apply {
                 isOpaque = false
-
+                
                 // New chat button
                 add(createIconButton(AllIcons.General.Add, "New Chat (Cmd+N)") {
                     createNewConversation()
@@ -213,13 +205,8 @@ class ClaudeMainPanel(
                     icon = AllIcons.General.ChevronDown
                     iconTextGap = 4
                     horizontalTextPosition = SwingConstants.LEADING
+                    font = font.deriveFont(Font.BOLD, 12f)
                 })
-            }
-
-            // Center: Context usage (if enabled)
-            val centerPanel = JPanel(FlowLayout(FlowLayout.CENTER, 0, 0)).apply {
-                isOpaque = false
-                add(contextUsageLabel)
             }
 
             // Right: Mode indicator, clear, and settings
@@ -239,7 +226,6 @@ class ClaudeMainPanel(
             }
 
             add(leftPanel, BorderLayout.WEST)
-            add(centerPanel, BorderLayout.CENTER)
             add(rightPanel, BorderLayout.EAST)
         }
     }
@@ -398,13 +384,14 @@ class ClaudeMainPanel(
     }
 
     private fun updateChatTitleButton() {
-        val title = conversation.title.ifEmpty {
-            conversation.messages.firstOrNull { it.role == MessageRole.USER }
-                ?.content?.take(25)?.let { if (it.length == 25) "$it..." else it }
-                ?: "New Chat"
+        val title = if (conversation.title == "New Conversation" || conversation.title.isEmpty()) {
+            conversation.generateTitle()
+        } else {
+            conversation.title
         }
+        
         chatTitleButton.text = title
-        chatTitleButton.toolTipText = "Click to switch chats"
+        chatTitleButton.toolTipText = "Click to switch chats ($title)"
     }
 
     private fun showConversationHistoryDropdown() {
@@ -726,6 +713,47 @@ class ClaudeMainPanel(
             }
             // Resend the last user message
             sendMessage(lastUserMessage.content)
+        }
+    }
+
+    private fun undoChanges(message: Message) {
+        if (isProcessing) return
+
+        val confirm = JOptionPane.showConfirmDialog(
+            this,
+            "Are you sure you want to undo changes made after this point?",
+            "Undo Changes",
+            JOptionPane.YES_NO_OPTION,
+            JOptionPane.WARNING_MESSAGE
+        )
+
+        if (confirm == JOptionPane.YES_OPTION) {
+            isProcessing = true
+            chatInputPanel.setProcessing(true)
+            messageListPanel.showTypingIndicator()
+
+            scope.launch {
+                try {
+                    val result = cliService.executeUndo()
+                    ApplicationManager.getApplication().invokeLater {
+                        messageListPanel.hideTypingIndicator()
+                        if (result.isSuccess) {
+                            showError("Undo successful")
+                        } else {
+                            showError("Undo failed: ${result.exceptionOrNull()?.message}")
+                        }
+                        isProcessing = false
+                        chatInputPanel.setProcessing(false)
+                    }
+                } catch (e: Exception) {
+                    ApplicationManager.getApplication().invokeLater {
+                        messageListPanel.hideTypingIndicator()
+                        showError("Undo error: ${e.message}")
+                        isProcessing = false
+                        chatInputPanel.setProcessing(false)
+                    }
+                }
+            }
         }
     }
 

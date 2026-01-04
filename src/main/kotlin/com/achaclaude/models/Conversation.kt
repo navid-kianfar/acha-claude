@@ -6,7 +6,7 @@ import java.util.UUID
 @Serializable
 data class Conversation(
     val id: String = UUID.randomUUID().toString(),
-    val title: String = "New Conversation",
+    var title: String = "New Conversation",
     val messages: MutableList<Message> = mutableListOf(),
     val createdAt: Long = System.currentTimeMillis(),
     var updatedAt: Long = System.currentTimeMillis(),
@@ -27,7 +27,7 @@ data class Conversation(
 
     fun generateTitle(): String {
         val firstUserMessage = messages.firstOrNull { it.role == MessageRole.USER }
-        return firstUserMessage?.content?.take(50)?.let {
+        return firstUserMessage?.content?.trim()?.take(50)?.let {
             if (it.length == 50) "$it..." else it
         } ?: "New Conversation"
     }

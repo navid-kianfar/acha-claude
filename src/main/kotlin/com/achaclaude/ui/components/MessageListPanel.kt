@@ -12,7 +12,8 @@ import javax.swing.*
 class MessageListPanel(
     private val project: Project,
     private val onRetry: (() -> Unit)? = null,
-    private val onFeedback: ((Boolean) -> Unit)? = null
+    private val onFeedback: ((Boolean) -> Unit)? = null,
+    private val onUndo: ((Message) -> Unit)? = null
 ) : JPanel() {
 
     private val messagesContainer = JPanel().apply {
@@ -62,7 +63,9 @@ class MessageListPanel(
     fun addMessage(message: Message) {
         hideTypingIndicator()
 
-        val bubble = MessageBubble(project, message, onRetry, onFeedback)
+        val bubble = MessageBubble(project, message, onRetry, onFeedback) {
+            onUndo?.invoke(message)
+        }
         bubble.alignmentX = Component.LEFT_ALIGNMENT
         messagesContainer.add(bubble)
         messagesContainer.add(Box.createVerticalStrut(8))
@@ -95,7 +98,9 @@ class MessageListPanel(
                 role = MessageRole.ASSISTANT,
                 content = ""
             )
-            streamingBubble = MessageBubble(project, streamingMessage).apply {
+            streamingBubble = MessageBubble(project, streamingMessage, onRetry, onFeedback) {
+                onUndo?.invoke(streamingMessage)
+            }.apply {
                 alignmentX = Component.LEFT_ALIGNMENT
                 isVisible = false  // Hidden until content starts arriving
             }
@@ -213,17 +218,8 @@ class MessageListPanel(
                 }
 
                 gbc.gridx = 0
-                gbc.weightx = 0.85
+                gbc.weightx = 1.0
                 add(typingBubble, gbc)
-
-                // Right spacer (like assistant messages)
-                val spacer = JPanel().apply {
-                    isOpaque = false
-                    preferredSize = Dimension(60, 0)
-                }
-                gbc.gridx = 1
-                gbc.weightx = 0.15
-                add(spacer, gbc)
             }
             add(wrapper, BorderLayout.CENTER)
 

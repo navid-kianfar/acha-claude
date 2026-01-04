@@ -56,6 +56,7 @@ class ChatInputPanel(
     private val sendButton = createSendButton()
     private val attachButton = createAttachButton()
     private val stopButton = createStopButton()
+    private val micButton = createMicButton()
 
     // Integrated feature toggles
     private val thinkingToggle = createCompactToggle(AllIcons.Actions.Lightning, "Thinking mode", settings.extendedThinkingDefault) {
@@ -129,6 +130,47 @@ class ChatInputPanel(
             isFocusPainted = false
             cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
             isVisible = false
+        }
+    }
+
+    private fun createMicButton(): JButton {
+        return JButton().apply {
+            // Using a circle-like icon for voice
+            icon = AllIcons.Actions.Profile
+            toolTipText = "Voice Prompt (Dictation)"
+            preferredSize = JBUI.size(30, 30)
+            minimumSize = JBUI.size(30, 30)
+            maximumSize = JBUI.size(30, 30)
+            isBorderPainted = false
+            isContentAreaFilled = false
+            isFocusPainted = false
+            margin = JBUI.emptyInsets()
+            cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+            
+            addActionListener { triggerDictation() }
+        }
+    }
+
+    private fun triggerDictation() {
+        focus()
+        scope.launch(Dispatchers.IO) {
+            try {
+                // On macOS, we can trigger dictation via AppleScript
+                // This typically pulses the Fn key twice or triggers the menu item
+                val os = System.getProperty("os.name").lowercase()
+                if (os.contains("mac")) {
+                    Runtime.getRuntime().exec(arrayOf("osascript", "-e", "tell application \"System Events\" to command + f5")) // Example shortcut
+                    // Better approach: Trigger "Start Dictation" menu item
+                    Runtime.getRuntime().exec(arrayOf("osascript", "-e", 
+                        "tell application \"System Events\" to tell process \"IntelliJ IDEA\" to click menu item \"Start Dictation\" of menu \"Edit\" of menu bar 1"))
+                }
+            } catch (e: Exception) {
+                // Fallback: just show a hint
+                ApplicationManager.getApplication().invokeLater {
+                    errorLabel.text = "Press Fn Fn to start dictation"
+                    errorLabel.isVisible = true
+                }
+            }
         }
     }
 
@@ -353,11 +395,12 @@ class ChatInputPanel(
                 add(contextIndicator)
             }
 
-            // Right side - send/stop button
+            // Right side - send/stop/mic button
             val rightPanel = JPanel(FlowLayout(FlowLayout.RIGHT, 6, 0)).apply {
                 isOpaque = false
                 add(modelComboBox)
                 add(Box.createHorizontalStrut(8))
+                add(micButton)
                 add(stopButton)
                 add(sendButton)
             }
