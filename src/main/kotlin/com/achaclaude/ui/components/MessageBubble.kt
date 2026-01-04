@@ -333,13 +333,66 @@ class MessageBubble(
             putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true)
             font = Font(Font.SANS_SERIF, Font.PLAIN, 14)
 
-            // Add mouse listener for copy buttons in code blocks
+            // Add mouse listener for copy buttons in code blocks and diff blocks
             addMouseListener(object : java.awt.event.MouseAdapter() {
                 override fun mouseClicked(e: java.awt.event.MouseEvent) {
-                    handleCodeBlockClick(e)
+                    // First try to handle diff block click
+                    if (!handleDiffBlockClick(e)) {
+                        // If not a diff block, try code block
+                        handleCodeBlockClick(e)
+                    }
                 }
             })
         }
+    }
+
+    /**
+     * Handle clicks on side-by-side diff blocks to open full dialog
+     * Returns true if a diff block was clicked, false otherwise
+     */
+    private fun handleDiffBlockClick(e: java.awt.event.MouseEvent): Boolean {
+        try {
+            val editorPane = e.source as? JEditorPane ?: return false
+            val doc = editorPane.document as? javax.swing.text.html.HTMLDocument ?: return false
+            val pos = editorPane.viewToModel2D(e.point)
+            if (pos < 0) return false
+
+            // Find the element at click position
+            val element = doc.getCharacterElement(pos)
+            var current: javax.swing.text.Element? = element
+
+            // Walk up to find if we clicked inside a diff-side-by-side div
+            while (current != null) {
+                val attrs = current.attributes
+                val className = attrs.getAttribute(javax.swing.text.html.HTML.Attribute.CLASS)?.toString()
+
+                if (className?.contains("diff-side-by-side") == true) {
+                    // Get the diff ID from the element
+                    val diffId = attrs.getAttribute(javax.swing.text.html.HTML.Attribute.ID)?.toString()
+
+                    if (diffId != null) {
+                        // Get diff data from MarkdownRenderer
+                        val diffData = markdownRenderer.getDiffData(diffId)
+                        if (diffData != null) {
+                            // Open the side-by-side diff dialog
+                            SideBySideDiffDialog.show(
+                                project,
+                                diffData.fileName,
+                                diffData.beforeContent,
+                                diffData.afterContent,
+                                diffData.language
+                            )
+                            return true
+                        }
+                    }
+                }
+
+                current = current.parentElement
+            }
+        } catch (ex: Exception) {
+            // Ignore click handling errors
+        }
+        return false
     }
 
     /**

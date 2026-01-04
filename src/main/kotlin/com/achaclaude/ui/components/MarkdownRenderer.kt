@@ -126,8 +126,24 @@ class MarkdownRenderer(private val project: Project) {
         }
     }
 
+    // Counter for unique diff block IDs
+    private var diffBlockCounter = 0
+
+    // Store diff data for click handling
+    private val diffDataStore = mutableMapOf<String, DiffData>()
+
+    data class DiffData(
+        val beforeContent: String,
+        val afterContent: String,
+        val fileName: String,
+        val language: String
+    )
+
+    fun getDiffData(id: String): DiffData? = diffDataStore[id]
+
     /**
-     * Process diff code blocks - VS Code style with Before/After panels
+     * Process diff code blocks - Two-column side-by-side compact preview
+     * Clicking opens a full dialog with line-by-line alignment
      */
     private fun processDiffBlocks(html: String): String {
         // Match diff code blocks
@@ -147,23 +163,30 @@ class MarkdownRenderer(private val project: Project) {
             val highlightedBefore = if (language != "text") highlightCode(beforeCode, language) else escapeHtml(beforeCode)
             val highlightedAfter = if (language != "text") highlightCode(afterCode, language) else escapeHtml(afterCode)
 
-            """<div class="diff-container">
-                <div class="diff-panel diff-before">
-                    <div class="diff-panel-header">
-                        <span class="diff-panel-icon">−</span>
-                        <span class="diff-panel-title">Before</span>
-                        <span class="diff-panel-file">$fileName</span>
-                    </div>
-                    <pre class="diff-panel-content diff-before-content">$highlightedBefore</pre>
+            // Store diff data for click handling
+            val diffId = "diff-${diffBlockCounter++}"
+            diffDataStore[diffId] = DiffData(beforeCode, afterCode, fileName, language)
+
+            """<div class="diff-side-by-side" id="$diffId" data-diff-id="$diffId" data-filename="$fileName" data-language="$language">
+                <div class="diff-sbs-header">
+                    <span class="diff-sbs-icon">⇄</span>
+                    <span class="diff-sbs-title">$fileName</span>
+                    <span class="diff-sbs-hint">Click to expand</span>
                 </div>
-                <div class="diff-panel diff-after">
-                    <div class="diff-panel-header">
-                        <span class="diff-panel-icon">+</span>
-                        <span class="diff-panel-title">After</span>
-                        <span class="diff-panel-file">$fileName</span>
-                    </div>
-                    <pre class="diff-panel-content diff-after-content">$highlightedAfter</pre>
-                </div>
+                <table class="diff-sbs-table">
+                    <tr>
+                        <th class="diff-sbs-th-removed">Removed (−)</th>
+                        <th class="diff-sbs-th-added">Added (+)</th>
+                    </tr>
+                    <tr>
+                        <td class="diff-sbs-col-removed">
+                            <pre class="diff-sbs-code">$highlightedBefore</pre>
+                        </td>
+                        <td class="diff-sbs-col-added">
+                            <pre class="diff-sbs-code">$highlightedAfter</pre>
+                        </td>
+                    </tr>
+                </table>
             </div>"""
         }
     }
@@ -997,6 +1020,89 @@ class MarkdownRenderer(private val project: Project) {
                 border-left-width: 3px;
                 border-left-style: solid;
                 border-left-color: $addedColor;
+            }
+
+            /* Side-by-side diff compact preview */
+            .diff-side-by-side {
+                margin-top: 8px;
+                margin-bottom: 8px;
+                border-width: 1px;
+                border-style: solid;
+                border-color: $codeBorder;
+                border-radius: 6px;
+                cursor: pointer;
+                overflow: hidden;
+            }
+            .diff-side-by-side:hover {
+                border-color: $linkColor;
+            }
+            .diff-sbs-header {
+                padding: 6px 12px;
+                background-color: $codeBorder;
+                border-bottom-width: 1px;
+                border-bottom-style: solid;
+                border-bottom-color: $codeBorder;
+            }
+            .diff-sbs-icon {
+                font-weight: bold;
+                margin-right: 8px;
+                color: $linkColor;
+            }
+            .diff-sbs-title {
+                font-weight: bold;
+                font-size: 11pt;
+            }
+            .diff-sbs-hint {
+                float: right;
+                font-size: 9pt;
+                color: $commentColor;
+                font-style: italic;
+            }
+            .diff-sbs-table {
+                width: 100%;
+                border-collapse: collapse;
+                table-layout: fixed;
+            }
+            .diff-sbs-th-removed, .diff-sbs-th-added {
+                width: 50%;
+                padding: 4px 8px;
+                font-size: 9pt;
+                font-weight: bold;
+                text-align: left;
+            }
+            .diff-sbs-th-removed {
+                background-color: $removedBg;
+                color: $removedColor;
+                border-right-width: 1px;
+                border-right-style: solid;
+                border-right-color: $codeBorder;
+            }
+            .diff-sbs-th-added {
+                background-color: $addedBg;
+                color: $addedColor;
+            }
+            .diff-sbs-col-removed, .diff-sbs-col-added {
+                width: 50%;
+                vertical-align: top;
+                padding: 0;
+            }
+            .diff-sbs-col-removed {
+                background-color: rgba(255, 0, 0, 0.03);
+                border-right-width: 1px;
+                border-right-style: solid;
+                border-right-color: $codeBorder;
+            }
+            .diff-sbs-col-added {
+                background-color: rgba(0, 255, 0, 0.03);
+            }
+            .diff-sbs-code {
+                margin: 0;
+                padding: 8px;
+                font-size: 10pt;
+                max-height: 200px;
+                overflow: hidden;
+                white-space: pre-wrap;
+                word-wrap: break-word;
             }
 
             /* Terminal styles */
