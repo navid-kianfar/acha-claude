@@ -33,88 +33,136 @@ class MarkdownRenderer(private val project: Project) {
         val codeBackground = colorToHex(JBColor.namedColor("EditorPane.background", JBColor(0xF5F5F5, 0x2B2B2B)))
         val codeBorder = colorToHex(JBColor.border())
 
+        // Diff colors
+        val addedBg = colorToHex(JBColor(java.awt.Color(0xE6FFEC), java.awt.Color(0x1D3B27)))
+        val removedBg = colorToHex(JBColor(java.awt.Color(0xFFEBE9), java.awt.Color(0x3D2323)))
+        val addedColor = colorToHex(JBColor(java.awt.Color(0x22863A), java.awt.Color(0x7EE787)))
+        val removedColor = colorToHex(JBColor(java.awt.Color(0xCB2431), java.awt.Color(0xF85149)))
+
+        // Use Swing-compatible CSS (limited CSS1/CSS2 subset)
+        // Avoid: border-radius, line-height with decimals, modern shorthand
         return """
             body {
-                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-                font-size: 13px;
+                font-family: sans-serif;
+                font-size: 13pt;
                 color: $textColor;
                 margin: 0;
                 padding: 0;
-                line-height: 1.5;
             }
             p {
-                margin: 0 0 8px 0;
+                margin-top: 0;
+                margin-bottom: 8px;
             }
-            h1, h2, h3, h4, h5, h6 {
-                margin: 16px 0 8px 0;
-                font-weight: 600;
+            h1 {
+                font-size: 18pt;
+                font-weight: bold;
+                margin-top: 16px;
+                margin-bottom: 8px;
             }
-            h1 { font-size: 1.5em; }
-            h2 { font-size: 1.3em; }
-            h3 { font-size: 1.1em; }
+            h2 {
+                font-size: 16pt;
+                font-weight: bold;
+                margin-top: 16px;
+                margin-bottom: 8px;
+            }
+            h3 {
+                font-size: 14pt;
+                font-weight: bold;
+                margin-top: 16px;
+                margin-bottom: 8px;
+            }
             a {
                 color: $linkColor;
-                text-decoration: none;
-            }
-            a:hover {
-                text-decoration: underline;
             }
             code {
-                font-family: 'JetBrains Mono', Menlo, Monaco, Consolas, monospace;
-                font-size: 12px;
+                font-family: monospace;
+                font-size: 12pt;
                 background-color: $codeBackground;
-                padding: 2px 4px;
-                border-radius: 3px;
+                padding: 2px;
             }
             pre {
+                font-family: monospace;
+                font-size: 12pt;
                 background-color: $codeBackground;
-                border: 1px solid $codeBorder;
-                border-radius: 4px;
+                border-width: 1px;
+                border-style: solid;
+                border-color: $codeBorder;
                 padding: 12px;
-                overflow-x: auto;
-                margin: 8px 0;
+                margin-top: 8px;
+                margin-bottom: 8px;
             }
-            pre code {
-                background-color: transparent;
-                padding: 0;
+            ul {
+                margin-top: 8px;
+                margin-bottom: 8px;
+                margin-left: 24px;
             }
-            ul, ol {
-                margin: 8px 0;
-                padding-left: 24px;
+            ol {
+                margin-top: 8px;
+                margin-bottom: 8px;
+                margin-left: 24px;
             }
             li {
-                margin: 4px 0;
+                margin-top: 4px;
+                margin-bottom: 4px;
             }
             blockquote {
-                margin: 8px 0;
-                padding: 8px 16px;
-                border-left: 4px solid $codeBorder;
+                margin-top: 8px;
+                margin-bottom: 8px;
+                padding: 8px;
+                border-left-width: 4px;
+                border-left-style: solid;
+                border-left-color: $codeBorder;
                 background-color: $codeBackground;
             }
             table {
-                border-collapse: collapse;
-                margin: 8px 0;
+                margin-top: 8px;
+                margin-bottom: 8px;
                 width: 100%;
             }
-            th, td {
-                border: 1px solid $codeBorder;
+            th {
+                border-width: 1px;
+                border-style: solid;
+                border-color: $codeBorder;
+                padding: 8px;
+                text-align: left;
+                background-color: $codeBackground;
+                font-weight: bold;
+            }
+            td {
+                border-width: 1px;
+                border-style: solid;
+                border-color: $codeBorder;
                 padding: 8px;
                 text-align: left;
             }
-            th {
-                background-color: $codeBackground;
-                font-weight: 600;
-            }
-            hr {
-                border: none;
-                border-top: 1px solid $codeBorder;
-                margin: 16px 0;
-            }
             strong {
-                font-weight: 600;
+                font-weight: bold;
             }
             em {
                 font-style: italic;
+            }
+            .diff-added {
+                background-color: $addedBg;
+                color: $addedColor;
+                padding: 1px 4px;
+            }
+            .diff-removed {
+                background-color: $removedBg;
+                color: $removedColor;
+                padding: 1px 4px;
+                text-decoration: line-through;
+            }
+            .diff-line {
+                font-family: monospace;
+                font-size: 11pt;
+                padding: 2px 4px;
+                margin: 0;
+            }
+            .diff-line-added {
+                background-color: $addedBg;
+            }
+            .diff-line-removed {
+                background-color: $removedBg;
             }
         """.trimIndent()
     }

@@ -1,0 +1,373 @@
+package com.achaclaude.services
+
+import com.achaclaude.models.*
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.diagnostic.Logger
+import com.intellij.openapi.project.Project
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.*
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStreamReader
+import java.util.concurrent.TimeUnit
+
+/**
+ * Service for interacting with Claude CLI
+ * Supports users who have Claude CLI installed but no API key
+ */
+@Service(Service.Level.PROJECT)
+class ClaudeCliService(private val project: Project) {
+
+    private val logger = Logger.getInstance(ClaudeCliService::class.java)
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private var currentProcess: Process? = null
+    private var cachedCliPath: String? = null
+    private var cacheCheckedAt: Long = 0
+    private val cacheValidityMs = 60_000L // Cache for 1 minute
+
+    // Common CLI installation paths to check
+    private val commonPaths = listOf(
+        "/usr/local/bin/claude",
+        "/usr/bin/claude",
+        "/opt/homebrew/bin/claude",
+        "${System.getProperty("user.home")}/.local/bin/claude",
+        "${System.getProperty("user.home")}/.npm-global/bin/claude",
+        "${System.getProperty("user.home")}/bin/claude",
+        "${System.getProperty("user.home")}/.claude/bin/claude",
+        // npm global installs
+        "/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude",
+        "${System.getProperty("user.home")}/.npm-global/lib/node_modules/@anthropic-ai/claude-code/bin/claude",
+        // Windows paths
+        "${System.getenv("LOCALAPPDATA") ?: ""}\\Programs\\claude\\claude.exe",
+        "${System.getenv("APPDATA") ?: ""}\\npm\\claude.cmd"
+    )
+
+    /**
+     * Check if Claude CLI is available
+     */
+    fun isCliAvailable(): Boolean {
+        return getCliPath() != null
+    }
+
+    /**
+     * Get Claude CLI path - checks common paths first, then falls back to which/where
+     */
+    fun getCliPath(): String? {
+        // Check cache
+        val now = System.currentTimeMillis()
+        if (cachedCliPath != null && (now - cacheCheckedAt) < cacheValidityMs) {
+            return cachedCliPath
+        }
+
+        // First, check common installation paths directly (faster)
+        for (path in commonPaths) {
+            val file = File(path)
+            if (file.exists() && file.canExecute()) {
+                logger.info("Found Claude CLI at: $path")
+                cachedCliPath = path
+                cacheCheckedAt = now
+                return path
+            }
+        }
+
+        // Fall back to which/where commands
+        val pathFromCommand = findCliViaCommand()
+        if (pathFromCommand != null) {
+            cachedCliPath = pathFromCommand
+            cacheCheckedAt = now
+            return pathFromCommand
+        }
+
+        // Try running 'claude --version' with shell to pick up PATH from profile
+        val pathFromShell = findCliViaShell()
+        if (pathFromShell != null) {
+            cachedCliPath = pathFromShell
+            cacheCheckedAt = now
+            return pathFromShell
+        }
+
+        cacheCheckedAt = now
+        return null
+    }
+
+    private fun findCliViaCommand(): String? {
+        return try {
+            val isWindows = System.getProperty("os.name").lowercase().contains("windows")
+            val command = if (isWindows) arrayOf("where", "claude") else arrayOf("which", "claude")
+
+            val process = ProcessBuilder(*command)
+                .redirectErrorStream(true)
+                .start()
+
+            val reader = BufferedReader(InputStreamReader(process.inputStream))
+            val path = reader.readLine()
+            val completed = process.waitFor(3, TimeUnit.SECONDS)
+
+            if (completed && process.exitValue() == 0 && !path.isNullOrBlank()) {
+                path.trim()
+            } else {
+                process.destroyForcibly()
+                null
+            }
+        } catch (e: Exception) {
+            logger.debug("Failed to find CLI via command", e)
+            null
+        }
+    }
+
+    private fun findCliViaShell(): String? {
+        return try {
+            val isWindows = System.getProperty("os.name").lowercase().contains("windows")
+            if (isWindows) return null
+
+            // Use login shell to pick up PATH from .zshrc, .bashrc etc
+            val shell = System.getenv("SHELL") ?: "/bin/zsh"
+            val process = ProcessBuilder(shell, "-l", "-c", "which claude")
+                .redirectErrorStream(true)
+                .start()
+
+            val reader = BufferedReader(InputStreamReader(process.inputStream))
+            val path = reader.readLine()
+            val completed = process.waitFor(5, TimeUnit.SECONDS)
+
+            if (completed && process.exitValue() == 0 && !path.isNullOrBlank() && !path.contains("not found")) {
+                logger.info("Found Claude CLI via shell: ${path.trim()}")
+                path.trim()
+            } else {
+                process.destroyForcibly()
+                null
+            }
+        } catch (e: Exception) {
+            logger.debug("Failed to find CLI via shell", e)
+            null
+        }
+    }
+
+    /**
+     * Check if CLI is logged in
+     */
+    fun isCliLoggedIn(): Boolean {
+        val cliPath = getCliPath() ?: return false
+        return try {
+            val process = ProcessBuilder(cliPath, "auth", "status")
+                .redirectErrorStream(true)
+                .start()
+
+            val reader = BufferedReader(InputStreamReader(process.inputStream))
+            val output = reader.readText()
+            val completed = process.waitFor(5, TimeUnit.SECONDS)
+
+            if (!completed) {
+                process.destroyForcibly()
+                return false
+            }
+
+            // Check if output indicates logged in status
+            output.contains("logged in", ignoreCase = true) ||
+                    output.contains("authenticated", ignoreCase = true) ||
+                    process.exitValue() == 0
+        } catch (e: Exception) {
+            logger.debug("Failed to check CLI login status", e)
+            false
+        }
+    }
+
+    /**
+     * Get CLI version if available
+     */
+    fun getCliVersion(): String? {
+        val cliPath = getCliPath() ?: return null
+        return try {
+            val process = ProcessBuilder(cliPath, "--version")
+                .redirectErrorStream(true)
+                .start()
+
+            val reader = BufferedReader(InputStreamReader(process.inputStream))
+            val output = reader.readLine()
+            val completed = process.waitFor(3, TimeUnit.SECONDS)
+
+            if (completed && process.exitValue() == 0) output?.trim() else {
+                process.destroyForcibly()
+                null
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Clear cached CLI path (useful after installation)
+     */
+    fun clearCache() {
+        cachedCliPath = null
+        cacheCheckedAt = 0
+    }
+
+    /**
+     * Send a message using Claude CLI
+     */
+    suspend fun sendMessage(
+        prompt: String,
+        context: String? = null,
+        onStream: (String) -> Unit
+    ): Result<Message> = withContext(Dispatchers.IO) {
+        val cliPath = getCliPath()
+        if (cliPath == null) {
+            return@withContext Result.failure(Exception("Claude CLI not found. Please install it from https://claude.com/claude-code"))
+        }
+
+        try {
+            val fullPrompt = if (context != null) {
+                "$context\n\n$prompt"
+            } else {
+                prompt
+            }
+
+            logger.info("Sending message via CLI: ${fullPrompt.take(100)}...")
+
+            // Build command - use -p for non-interactive mode
+            // The prompt must be the last argument
+            // Use --cwd to restrict CLI to project directory only
+            val projectPath = project.basePath ?: "."
+            val commandList = mutableListOf(
+                cliPath,
+                "-p",  // Non-interactive, print response and exit (short flag)
+                "--permission-mode", "bypassPermissions",  // Skip permission prompts for IDE integration
+                "--cwd", projectPath,  // Restrict to project directory - prevents access outside project
+                fullPrompt
+            )
+
+            logger.info("CLI command: ${commandList.joinToString(" ").take(200)}")
+
+            val processBuilder = ProcessBuilder(commandList)
+                .directory(File(projectPath))
+                .redirectErrorStream(false)
+
+            // Set environment for better output and security
+            processBuilder.environment()["TERM"] = "dumb"
+            processBuilder.environment()["NO_COLOR"] = "1"
+            processBuilder.environment()["HOME"] = projectPath  // Restrict home to project
+
+            val process = processBuilder.start()
+            currentProcess = process
+
+            // Close stdin immediately - we don't need to send input
+            process.outputStream.close()
+
+            val responseBuilder = StringBuilder()
+            val errorBuilder = StringBuilder()
+
+            // Read stdout and stderr in separate threads to avoid blocking
+            val stdoutReader = BufferedReader(InputStreamReader(process.inputStream))
+            val stderrReader = BufferedReader(InputStreamReader(process.errorStream))
+
+            // Start a thread to read stderr
+            val stderrThread = Thread {
+                try {
+                    var line: String?
+                    while (stderrReader.readLine().also { line = it } != null) {
+                        errorBuilder.append(line).append("\n")
+                        logger.debug("CLI stderr: $line")
+                    }
+                } catch (e: Exception) {
+                    logger.debug("Stderr reader interrupted", e)
+                }
+            }
+            stderrThread.start()
+
+            // Stream stdout
+            var line: String?
+            while (stdoutReader.readLine().also { line = it } != null) {
+                val text = line ?: continue
+                responseBuilder.append(text).append("\n")
+                logger.debug("CLI stdout: $text")
+                onStream(text + "\n")
+            }
+
+            // Wait for stderr thread
+            stderrThread.join(1000)
+
+            // Wait for process with timeout (5 minutes max)
+            val completed = process.waitFor(300, TimeUnit.SECONDS)
+            currentProcess = null
+
+            if (!completed) {
+                process.destroyForcibly()
+                return@withContext Result.failure(Exception("CLI request timed out after 5 minutes"))
+            }
+
+            val exitCode = process.exitValue()
+            logger.info("CLI exited with code: $exitCode, response length: ${responseBuilder.length}")
+
+            if (exitCode != 0 && responseBuilder.isEmpty()) {
+                val errorMsg = errorBuilder.toString().ifEmpty { "CLI exited with code $exitCode" }
+                logger.error("CLI error: $errorMsg")
+                return@withContext Result.failure(Exception(errorMsg))
+            }
+
+            Result.success(
+                Message(
+                    role = MessageRole.ASSISTANT,
+                    content = responseBuilder.toString().trim()
+                )
+            )
+        } catch (e: Exception) {
+            logger.error("CLI execution failed", e)
+            currentProcess?.destroyForcibly()
+            currentProcess = null
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Send message in conversation mode (maintains context)
+     */
+    suspend fun sendMessageInConversation(
+        messages: List<Message>,
+        systemPrompt: String? = null,
+        onStream: (String) -> Unit
+    ): Result<Message> = withContext(Dispatchers.IO) {
+        // Build conversation context for CLI
+        val context = buildString {
+            if (systemPrompt != null) {
+                append("System: $systemPrompt\n\n")
+            }
+
+            // Include recent messages for context (last 10)
+            val recentMessages = messages.takeLast(10)
+            for (msg in recentMessages.dropLast(1)) { // Exclude last message as it's the current prompt
+                val role = when (msg.role) {
+                    MessageRole.USER -> "Human"
+                    MessageRole.ASSISTANT -> "Assistant"
+                    MessageRole.SYSTEM -> "System"
+                }
+                append("$role: ${msg.content}\n\n")
+            }
+        }
+
+        val lastMessage = messages.lastOrNull()?.content ?: ""
+        sendMessage(lastMessage, context.ifEmpty { null }, onStream)
+    }
+
+    /**
+     * Stop current CLI process
+     */
+    fun stopCurrentProcess() {
+        currentProcess?.let { process ->
+            try {
+                process.destroyForcibly()
+                currentProcess = null
+            } catch (e: Exception) {
+                logger.warn("Failed to stop CLI process", e)
+            }
+        }
+    }
+
+    companion object {
+        fun getInstance(project: Project): ClaudeCliService {
+            return project.getService(ClaudeCliService::class.java)
+        }
+    }
+}

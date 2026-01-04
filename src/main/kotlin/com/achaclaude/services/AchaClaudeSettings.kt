@@ -29,7 +29,9 @@ class AchaClaudeSettings : PersistentStateComponent<AchaClaudeSettings.State> {
         var maxContextFiles: Int = 10,
         var fontSize: Int = 13,
         var showTokenCount: Boolean = true,
-        var thinkingBudgetTokens: Int = 10000
+        var thinkingBudgetTokens: Int = 10000,
+        var useCliMode: Boolean = true, // CLI mode is now the default
+        var enableCodeCompletion: Boolean = true
     )
 
     private var myState = State()
@@ -83,6 +85,14 @@ class AchaClaudeSettings : PersistentStateComponent<AchaClaudeSettings.State> {
     var thinkingBudgetTokens: Int
         get() = myState.thinkingBudgetTokens
         set(value) { myState.thinkingBudgetTokens = value }
+
+    var useCliMode: Boolean
+        get() = myState.useCliMode
+        set(value) { myState.useCliMode = value }
+
+    var enableCodeCompletion: Boolean
+        get() = myState.enableCodeCompletion
+        set(value) { myState.enableCodeCompletion = value }
 
     companion object {
         val AVAILABLE_MODELS = listOf(

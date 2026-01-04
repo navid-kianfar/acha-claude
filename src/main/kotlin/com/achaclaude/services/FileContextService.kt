@@ -77,14 +77,55 @@ class FileContextService(private val project: Project) {
     fun searchFiles(query: String, maxResults: Int = 20): List<FileReference> {
         return ReadAction.compute<List<FileReference>, Throwable> {
             val scope = GlobalSearchScope.projectScope(project)
+            val basePath = project.basePath ?: ""
+
+            // If query is empty, show all project files (not just open ones)
+            if (query.isBlank()) {
+                val allFiles = mutableListOf<FileReference>()
+
+                // First add open files at the top
+                getOpenFiles().forEach { file ->
+                    val relativePath = getRelativePath(file.path, basePath)
+                    allFiles.add(FileReference(file.path, relativePath))
+                }
+
+                // Then add other project files
+                FilenameIndex.getAllFilenames(project)
+                    .take(maxResults * 2)
+                    .forEach { filename ->
+                        FilenameIndex.getVirtualFilesByName(filename, scope)
+                            .filter { !it.path.contains("/build/") && !it.path.contains("/.gradle/") }
+                            .forEach { file ->
+                                val relativePath = getRelativePath(file.path, basePath)
+                                if (allFiles.none { it.path == file.path }) {
+                                    allFiles.add(FileReference(file.path, relativePath))
+                                }
+                            }
+                    }
+
+                return@compute allFiles.take(maxResults)
+            }
+
             val matchingFiles = FilenameIndex.getAllFilenames(project)
                 .filter { it.contains(query, ignoreCase = true) }
-                .take(maxResults)
+                .take(maxResults * 2)
 
             matchingFiles.flatMap { filename ->
                 FilenameIndex.getVirtualFilesByName(filename, scope)
-                    .map { FileReference(it.path, it.name) }
-            }
+                    .filter { !it.path.contains("/build/") && !it.path.contains("/.gradle/") }
+                    .map { file ->
+                        val relativePath = getRelativePath(file.path, basePath)
+                        FileReference(file.path, relativePath)
+                    }
+            }.distinctBy { it.path }.take(maxResults)
+        }
+    }
+
+    private fun getRelativePath(absolutePath: String, basePath: String): String {
+        return if (basePath.isNotEmpty() && absolutePath.startsWith(basePath)) {
+            absolutePath.removePrefix(basePath).removePrefix("/")
+        } else {
+            absolutePath.substringAfterLast("/")
         }
     }
 

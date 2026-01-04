@@ -8,10 +8,12 @@
 
         Features:
         • Natural language coding assistance
+        • AI-powered code completion
         • Intelligent code suggestions with inline diffs
         • Plan review and editing before execution
         • @-mention files and symbols
         • Extended thinking mode
+        • CLI and API support
         • Multiple conversation tabs
         • Full conversation history
     ]]></description>
@@ -23,7 +25,7 @@
         <!-- Tool Window -->
         <toolWindow id="AchaClaude"
                     anchor="right"
-                    icon="/icons/claude.svg"
+                    icon="/icons/claude.png"
                     factoryClass="com.achaclaude.ui.toolwindow.ClaudeToolWindowFactory"/>
 
         <!-- Settings -->
@@ -44,6 +46,14 @@
                 serviceImplementation="com.achaclaude.services.FileContextService"/>
         <projectService
                 serviceImplementation="com.achaclaude.services.ClaudeApiService"/>
+        <projectService
+                serviceImplementation="com.achaclaude.services.ClaudeCliService"/>
+
+        <!-- Code Completion -->
+        <completion.contributor
+                language="any"
+                implementationClass="com.achaclaude.completion.ClaudeCompletionContributor"
+                order="last"/>
 
         <!-- Notifications -->
         <notificationGroup id="AchaClaude"
@@ -64,7 +74,7 @@
                 class="com.achaclaude.actions.OpenClaudeAction"
                 text="Open AchaClaude"
                 description="Open AchaClaude panel"
-                icon="/icons/claude.svg">
+                icon="/icons/claude.png">
             <keyboard-shortcut keymap="$default" first-keystroke="ctrl ESCAPE"/>
             <keyboard-shortcut keymap="Mac OS X" first-keystroke="meta ESCAPE"/>
             <add-to-group group-id="AchaClaude.Menu"/>
@@ -86,6 +96,15 @@
                 description="Start a new conversation">
             <keyboard-shortcut keymap="$default" first-keystroke="ctrl shift L"/>
             <keyboard-shortcut keymap="Mac OS X" first-keystroke="meta shift L"/>
+            <add-to-group group-id="AchaClaude.Menu"/>
+        </action>
+
+        <action id="AchaClaude.TriggerCompletion"
+                class="com.achaclaude.actions.TriggerCompletionAction"
+                text="Claude Code Completion"
+                description="Trigger AI code completion">
+            <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt SPACE"/>
+            <keyboard-shortcut keymap="Mac OS X" first-keystroke="meta alt SPACE"/>
             <add-to-group group-id="AchaClaude.Menu"/>
         </action>
     </actions>

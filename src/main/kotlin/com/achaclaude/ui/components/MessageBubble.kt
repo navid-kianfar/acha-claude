@@ -4,6 +4,7 @@ import com.achaclaude.models.Message
 import com.achaclaude.models.MessageRole
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.IconLoader
 import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
@@ -11,62 +12,143 @@ import java.awt.*
 import java.text.SimpleDateFormat
 import java.util.*
 import javax.swing.*
+import javax.swing.Timer
 
+/**
+ * Clean, minimal message bubble design
+ * - User messages aligned right with blue accent background
+ * - Assistant messages aligned left with neutral background
+ * - Same style for both, differentiated by color and alignment
+ */
 class MessageBubble(
     private val project: Project,
-    private val message: Message
+    private val message: Message,
+    private val onRetry: (() -> Unit)? = null,
+    private val onFeedback: ((Boolean) -> Unit)? = null
 ) : JPanel() {
 
-    private val contentLabel: JEditorPane
+    private lateinit var contentLabel: JEditorPane
     private var thinkingPanel: JPanel? = null
     private val contentBuilder = StringBuilder(message.content)
     private val thinkingBuilder = StringBuilder(message.thinking ?: "")
 
     private val markdownRenderer = MarkdownRenderer(project)
 
+    // Colors - user gets blue accent, assistant gets neutral gray
+    // Both use same rounded style, just different colors
+    private val userBgColor = JBColor(Color(0xDCE8F7), Color(0x2D4F67))  // Soft blue
+    private val userBorderColor = JBColor(Color(0xB8D4EF), Color(0x3D6B8F))
+    private val assistantBgColor = JBColor(Color(0xF5F5F7), Color(0x2B2D30))  // Neutral gray
+    private val assistantBorderColor = JBColor(Color(0xE0E0E3), Color(0x43454A))
+
+    // Claude purple for assistant icon
+    private val claudePurple = JBColor(Color(0x9B6DFF), Color(0xB794F6))
+
     init {
         layout = BorderLayout()
-        border = JBUI.Borders.empty(8, 12)
-        isOpaque = true
+        border = JBUI.Borders.empty(6, 16)
+        isOpaque = false
 
-        background = when (message.role) {
-            MessageRole.USER -> JBColor.namedColor("EditorPane.selectionBackground", JBColor(0xE3F2FD, 0x2D4F67))
-            MessageRole.ASSISTANT -> JBColor.namedColor("Panel.background", JBColor(0xF5F5F5, 0x3C3F41))
-            MessageRole.SYSTEM -> JBColor.namedColor("Panel.background", JBColor(0xFFF3E0, 0x4A3728))
-        }
-
-        // Header with role and timestamp
-        val header = createHeader()
-        add(header, BorderLayout.NORTH)
-
-        // Thinking section (for assistant messages with thinking)
-        if (message.role == MessageRole.ASSISTANT && !message.thinking.isNullOrEmpty()) {
-            thinkingPanel = createThinkingPanel(message.thinking)
-            add(thinkingPanel, BorderLayout.CENTER)
-        }
-
-        // Content
-        contentLabel = createContentPane()
-        updateContent()
-
-        val contentWrapper = JPanel(BorderLayout()).apply {
-            isOpaque = false
-            if (thinkingPanel != null) {
-                add(thinkingPanel!!, BorderLayout.NORTH)
-            }
-            add(contentLabel, BorderLayout.CENTER)
-        }
-
-        add(contentWrapper, BorderLayout.CENTER)
+        add(createMessagePanel(), BorderLayout.CENTER)
     }
 
-    private fun createHeader(): JPanel {
-        return JPanel(FlowLayout(FlowLayout.LEFT, 4, 0)).apply {
-            isOpaque = false
-            border = JBUI.Borders.emptyBottom(4)
+    private fun createMessagePanel(): JPanel {
+        val isUser = message.role == MessageRole.USER
 
-            val roleLabel = JBLabel(getRoleName()).apply {
-                font = font.deriveFont(Font.BOLD, 12f)
+        return JPanel(BorderLayout()).apply {
+            isOpaque = false
+
+            // Use GridBagLayout to control alignment
+            layout = GridBagLayout()
+            val gbc = GridBagConstraints().apply {
+                fill = GridBagConstraints.HORIZONTAL
+                weightx = 1.0
+                anchor = if (isUser) GridBagConstraints.EAST else GridBagConstraints.WEST
+            }
+
+            val bubblePanel = createBubblePanel(isUser)
+
+            // For user messages, add left spacer to push right
+            if (isUser) {
+                val spacer = JPanel().apply {
+                    isOpaque = false
+                    preferredSize = Dimension(60, 0)
+                }
+                gbc.gridx = 0
+                gbc.weightx = 0.15
+                add(spacer, gbc)
+
+                gbc.gridx = 1
+                gbc.weightx = 0.85
+                add(bubblePanel, gbc)
+            } else {
+                gbc.gridx = 0
+                gbc.weightx = 0.85
+                add(bubblePanel, gbc)
+
+                val spacer = JPanel().apply {
+                    isOpaque = false
+                    preferredSize = Dimension(60, 0)
+                }
+                gbc.gridx = 1
+                gbc.weightx = 0.15
+                add(spacer, gbc)
+            }
+        }
+    }
+
+    private fun createBubblePanel(isUser: Boolean): JPanel {
+        val bgColor = if (isUser) userBgColor else assistantBgColor
+        val borderColor = if (isUser) userBorderColor else assistantBorderColor
+
+        return JPanel(BorderLayout()).apply {
+            isOpaque = true
+            background = bgColor
+            border = JBUI.Borders.compound(
+                RoundedBorder(12, borderColor),
+                JBUI.Borders.empty(12, 14)
+            )
+
+            // Header with role and timestamp (subtle, top-right for user, top-left for assistant)
+            val header = createHeader(isUser)
+            add(header, BorderLayout.NORTH)
+
+            // Thinking section (if present)
+            if (message.role == MessageRole.ASSISTANT && !message.thinking.isNullOrEmpty()) {
+                thinkingPanel = createThinkingPanel(message.thinking)
+            }
+
+            // Main content wrapper
+            val contentWrapper = JPanel(BorderLayout()).apply {
+                isOpaque = false
+
+                if (thinkingPanel != null) {
+                    add(thinkingPanel!!, BorderLayout.NORTH)
+                }
+
+                // Main content
+                this@MessageBubble.contentLabel = createContentPane()
+                updateContent()
+                add(this@MessageBubble.contentLabel, BorderLayout.CENTER)
+
+                // Action bar for assistant messages only
+                if (message.role == MessageRole.ASSISTANT) {
+                    add(createActionBar(), BorderLayout.SOUTH)
+                }
+            }
+            add(contentWrapper, BorderLayout.CENTER)
+        }
+    }
+
+    private fun createHeader(isUser: Boolean): JPanel {
+        val alignment = if (isUser) FlowLayout.RIGHT else FlowLayout.LEFT
+
+        return JPanel(FlowLayout(alignment, 6, 0)).apply {
+            isOpaque = false
+            border = JBUI.Borders.emptyBottom(8)
+
+            val roleLabel = JBLabel(if (isUser) "You" else "Claude").apply {
+                font = font.deriveFont(Font.BOLD, 11f)
                 foreground = JBColor.foreground()
             }
 
@@ -75,59 +157,153 @@ class MessageBubble(
                 foreground = JBColor.GRAY
             }
 
-            add(roleLabel)
-            add(Box.createHorizontalStrut(8))
-            add(timeLabel)
-
-            if (message.role == MessageRole.ASSISTANT) {
-                add(Box.createHorizontalGlue())
-                add(createCopyButton())
+            if (isUser) {
+                add(timeLabel)
+                add(roleLabel)
+            } else {
+                add(roleLabel)
+                add(timeLabel)
             }
         }
     }
 
-    private fun getRoleName(): String {
-        return when (message.role) {
-            MessageRole.USER -> "You"
-            MessageRole.ASSISTANT -> "AchaClaude"
-            MessageRole.SYSTEM -> "System"
+    private fun createActionBar(): JPanel {
+        return JPanel(FlowLayout(FlowLayout.LEFT, 4, 0)).apply {
+            isOpaque = false
+            border = JBUI.Borders.emptyTop(10)
+
+            // Copy button
+            val copyButton = createActionButton(AllIcons.Actions.Copy, "Copy") {}
+            copyButton.addActionListener {
+                val textToCopy = contentBuilder.toString()
+                val clipboard = Toolkit.getDefaultToolkit().systemClipboard
+                clipboard.setContents(java.awt.datatransfer.StringSelection(textToCopy), null)
+                showCopyFeedback(copyButton)
+            }
+            add(copyButton)
+
+            // Thumbs up
+            add(createActionButton(AllIcons.Ide.Like, "Good") {
+                onFeedback?.invoke(true)
+            })
+
+            // Thumbs down
+            add(createActionButton(AllIcons.Ide.Dislike, "Bad") {
+                onFeedback?.invoke(false)
+            })
+
+            // Retry button
+            if (onRetry != null) {
+                add(createActionButton(AllIcons.Actions.Refresh, "Retry") {
+                    onRetry.invoke()
+                })
+            }
+
+            // Code block copy buttons
+            val codeBlocks = markdownRenderer.extractCodeBlocks(contentBuilder.toString())
+            if (codeBlocks.isNotEmpty()) {
+                add(Box.createHorizontalStrut(8))
+                add(createSeparator())
+                add(Box.createHorizontalStrut(4))
+
+                codeBlocks.forEachIndexed { index, codeBlock ->
+                    val label = codeBlock.language?.take(10) ?: "code"
+                    add(createCodeCopyButton(label, codeBlock.code))
+                }
+            }
+        }
+    }
+
+    private fun createSeparator(): JComponent {
+        return JPanel().apply {
+            preferredSize = Dimension(1, 14)
+            maximumSize = Dimension(1, 14)
+            background = JBColor.border()
+            isOpaque = true
+        }
+    }
+
+    private fun createCodeCopyButton(label: String, code: String): JButton {
+        return JButton(label).apply {
+            icon = AllIcons.Actions.Copy
+            toolTipText = "Copy $label"
+            preferredSize = null
+            minimumSize = JBUI.size(50, 22)
+            font = font.deriveFont(9f)
+            isBorderPainted = true
+            isContentAreaFilled = false
+            isFocusPainted = false
+            cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+            margin = JBUI.insets(1, 4)
+            addActionListener {
+                val clipboard = Toolkit.getDefaultToolkit().systemClipboard
+                clipboard.setContents(java.awt.datatransfer.StringSelection(code), null)
+                showCopyFeedback(this)
+            }
+        }
+    }
+
+    private fun showCopyFeedback(button: JButton?) {
+        button?.let { btn ->
+            val originalIcon = btn.icon
+            btn.icon = AllIcons.Actions.Checked
+            Timer(1200) { btn.icon = originalIcon }.apply {
+                isRepeats = false
+                start()
+            }
+        }
+    }
+
+    private fun createActionButton(icon: Icon, tooltip: String, action: () -> Unit): JButton {
+        return JButton(icon).apply {
+            toolTipText = tooltip
+            preferredSize = JBUI.size(22, 22)
+            minimumSize = JBUI.size(22, 22)
+            maximumSize = JBUI.size(22, 22)
+            isBorderPainted = false
+            isContentAreaFilled = false
+            isFocusPainted = false
+            cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+            addActionListener { action() }
         }
     }
 
     private fun formatTimestamp(timestamp: Long): String {
-        val formatter = SimpleDateFormat("HH:mm", Locale.getDefault())
-        return formatter.format(Date(timestamp))
-    }
+        val now = System.currentTimeMillis()
+        val diff = now - timestamp
 
-    private fun createCopyButton(): JButton {
-        return JButton(AllIcons.Actions.Copy).apply {
-            toolTipText = "Copy to clipboard"
-            preferredSize = JBUI.size(20, 20)
-            isBorderPainted = false
-            isContentAreaFilled = false
-            isFocusPainted = false
-            addActionListener {
-                val clipboard = Toolkit.getDefaultToolkit().systemClipboard
-                clipboard.setContents(java.awt.datatransfer.StringSelection(message.content), null)
-            }
+        return when {
+            diff < 60_000 -> "now"
+            diff < 3_600_000 -> "${diff / 60_000}m"
+            diff < 86_400_000 -> SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timestamp))
+            else -> SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(timestamp))
         }
     }
 
     private fun createThinkingPanel(thinking: String): JPanel {
+        val thinkingBorderColor = assistantBorderColor  // Use assistant border color for thinking panel
+
         return JPanel(BorderLayout()).apply {
-            isOpaque = false
-            border = JBUI.Borders.empty(4, 0, 8, 0)
+            isOpaque = true
+            background = JBColor.namedColor("EditorPane.background", JBColor(0xF0F0F0, 0x3C3F41))
+            border = JBUI.Borders.compound(
+                JBUI.Borders.emptyBottom(10),
+                JBUI.Borders.compound(
+                    RoundedBorder(8, thinkingBorderColor),
+                    JBUI.Borders.empty(8)
+                )
+            )
 
             val header = JPanel(FlowLayout(FlowLayout.LEFT, 4, 0)).apply {
                 isOpaque = false
                 add(JLabel(AllIcons.Actions.Lightning))
                 add(JLabel("Thinking").apply {
-                    font = font.deriveFont(Font.ITALIC, 11f)
+                    font = font.deriveFont(Font.ITALIC, 10f)
                     foreground = JBColor.GRAY
                 })
                 if (message.thinkingTokens > 0) {
-                    add(JLabel("(${message.thinkingTokens} tokens)").apply {
-                        font = font.deriveFont(10f)
+                    add(JLabel("• ${message.thinkingTokens} tokens").apply {
+                        font = font.deriveFont(9f)
                         foreground = JBColor.GRAY
                     })
                 }
@@ -137,17 +313,16 @@ class MessageBubble(
                 isEditable = false
                 lineWrap = true
                 wrapStyleWord = true
-                font = Font(Font.MONOSPACED, Font.PLAIN, 11)
+                font = Font(Font.MONOSPACED, Font.PLAIN, 10)
                 foreground = JBColor.GRAY
-                background = background.darker()
-                border = JBUI.Borders.empty(4)
-                isOpaque = true
+                background = this@apply.background
+                border = JBUI.Borders.emptyTop(4)
+                isOpaque = false
+                rows = minOf(thinking.lines().size, 4)
             }
 
             add(header, BorderLayout.NORTH)
             add(thinkingText, BorderLayout.CENTER)
-
-            isVisible = false // Collapsed by default, could add toggle
         }
     }
 
@@ -163,8 +338,13 @@ class MessageBubble(
     }
 
     private fun updateContent() {
-        val html = markdownRenderer.renderToHtml(contentBuilder.toString())
-        contentLabel.text = html
+        try {
+            val html = markdownRenderer.renderToHtml(contentBuilder.toString())
+            contentLabel.text = html
+        } catch (e: Exception) {
+            contentLabel.contentType = "text/plain"
+            contentLabel.text = contentBuilder.toString()
+        }
         revalidate()
         repaint()
     }
@@ -176,10 +356,25 @@ class MessageBubble(
 
     fun appendThinking(thinking: String) {
         thinkingBuilder.append(thinking)
-        // Could update thinking panel here if needed
     }
 
     override fun getMaximumSize(): Dimension {
         return Dimension(Int.MAX_VALUE, super.getPreferredSize().height)
     }
+}
+
+/**
+ * Rounded border for message bubbles
+ */
+class RoundedBorder(private val radius: Int, private val color: Color) : javax.swing.border.Border {
+    override fun paintBorder(c: Component, g: Graphics, x: Int, y: Int, width: Int, height: Int) {
+        val g2 = g.create() as Graphics2D
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        g2.color = color
+        g2.drawRoundRect(x, y, width - 1, height - 1, radius, radius)
+        g2.dispose()
+    }
+
+    override fun getBorderInsets(c: Component) = Insets(1, 1, 1, 1)
+    override fun isBorderOpaque() = false
 }

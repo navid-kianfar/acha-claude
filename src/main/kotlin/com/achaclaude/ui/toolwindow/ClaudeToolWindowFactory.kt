@@ -1,9 +1,6 @@
 package com.achaclaude.ui.toolwindow
 
 import com.achaclaude.services.ConversationService
-import com.intellij.icons.AllIcons
-import com.intellij.openapi.actionSystem.AnAction
-import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.wm.ToolWindow
@@ -16,39 +13,26 @@ class ClaudeToolWindowFactory : ToolWindowFactory, DumbAware {
         val contentManager = toolWindow.contentManager
         val contentFactory = ContentFactory.getInstance()
 
-        // Create initial chat tab
-        addNewConversationTab(project, toolWindow)
-
-        // Add "+" button for new tabs
-        toolWindow.setTitleActions(listOf(
-            object : AnAction("New Conversation", "Start a new conversation", AllIcons.General.Add) {
-                override fun actionPerformed(e: AnActionEvent) {
-                    addNewConversationTab(project, toolWindow)
-                }
-            }
-        ))
-    }
-
-    private fun addNewConversationTab(project: Project, toolWindow: ToolWindow) {
-        val contentManager = toolWindow.contentManager
-        val contentFactory = ContentFactory.getInstance()
-
         val conversationService = ConversationService.getInstance(project)
-        val conversation = conversationService.createConversation()
+
+        // Use existing conversation or create new one only if none exist
+        val conversation = conversationService.getCurrentConversation()
+            ?: conversationService.getAllConversations().firstOrNull()
+            ?: conversationService.createConversation()
+
+        conversationService.setCurrentConversation(conversation)
 
         val panel = ClaudeMainPanel(project, conversation)
-        val tabNumber = contentManager.contentCount + 1
 
         val content = contentFactory.createContent(
             panel,
-            "Chat $tabNumber",
+            "Chat",
             false
         )
-        content.isCloseable = tabNumber > 1
+        content.isCloseable = false
         content.setDisposer(panel)
 
         contentManager.addContent(content)
-        contentManager.setSelectedContent(content)
     }
 
     override fun shouldBeAvailable(project: Project): Boolean = true
